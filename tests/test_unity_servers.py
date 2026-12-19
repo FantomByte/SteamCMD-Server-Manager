@@ -37,6 +37,8 @@ def load_definition(name, folder):
     with open(os.path.join(BASE, "definitions", name + ".json"), encoding="utf-8") as f:
         d = json.load(f)
     d["install_dir"] = folder
+    if name == "core_keeper":
+        d["start_script"] = "LaunchActual.bat"
     s = servers.Server(d)
     for c in s.configs:
         c.backup_root = os.path.join(folder, "backups")
@@ -212,6 +214,16 @@ class CoreKeeper(unittest.TestCase):
             with self.assertRaises(configs.ConfigError, msg=text):
                 self.save(port=5)
             self.assertEqual(self.get(), text)
+
+    def test_log_of_both_versions(self):
+        for start, version, code in (("Version: 0.7.3.3-0f8a\nStarted session with Game ID AbC1\n", "0.7.3.3-0f8a", "AbC1"),
+                                     ("Game version: 1.3.1.3-35bc\nStarted session with info: 3dRq\n", "1.3.1.3-35bc", "3dRq")):
+            server = load_definition("core_keeper", self.dir)
+            with open(os.path.join(self.dir, "CoreKeeperServerLog.txt"), "w") as f:
+                f.write(start)
+            server.log.poll()
+            self.assertTrue(server.log.ready)
+            self.assertEqual(server.log.facts, {"Version at last start": version, "Game ID": code})
 
 
 class NeedsEnabling(unittest.TestCase):

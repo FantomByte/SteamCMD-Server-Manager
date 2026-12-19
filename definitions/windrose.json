@@ -1,11 +1,12 @@
 {
   "id": "windrose",
   "name": "Windrose",
-  "install_dir": "D:\\Windrose",
+  "size_gb": 3,
   "executable": "R5\\Binaries\\Win64\\WindroseServer-Win64-Shipping.exe",
   "arguments": ["-log"],
-  "start_script": "StartServerForeground.bat",
+  "edit_script": "{$start_script}",
   "steam_app_id": 4129620,
+  "after_install": "Start it once so it creates its settings, then check the Server settings tab. Friends join with the invite code on the Overview tab.",
   "stop_timeout": 60,
   "service": {
     "name": "Windrose",

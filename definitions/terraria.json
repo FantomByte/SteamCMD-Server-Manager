@@ -1,9 +1,16 @@
 {
   "id": "terraria",
   "name": "Terraria",
-  "install_dir": "D:\\Terraria",
+  "size_gb": 0.2,
+  "from_script": {"config_file": {"option": "-config", "default": "serverconfig.txt", "absent": "serverconfig.txt"}},
+  "setup": {
+    "folders": ["Worlds"],
+    "values": {"settings": {"world": "{install_dir}\\Worlds\\{file_name}.wld", "worldpath": "{install_dir}\\Worlds",
+      "worldname": "{name}", "autocreate": "2", "maxplayers": 8, "port": 7777, "password": "{password}", "upnp": false}}
+  },
+  "after_install": "The first start makes a medium world, which takes a minute or two. It has a random password, which you can see on the Settings tab. For players outside your network, forward port 7777 (TCP) on your router.",
   "executable": "TerrariaServer.exe",
-  "arguments": ["-config", "serverconfig.txt"],
+  "arguments": ["-config", "{$config_file}"],
   "stop_timeout": 90,
   "console": {"save": "save", "stop": "exit", "saved_file": {"config": "settings", "field": "world"}},
   "count_players": {"config": "settings", "field": "port"},
@@ -26,7 +33,7 @@
       "format": "ini",
       "as_text": true,
       "root": [""],
-      "path": "serverconfig.txt",
+      "path": "{$config_file}",
       "sections": [
         {
           "title": "Server",

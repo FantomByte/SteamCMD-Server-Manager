@@ -3,3 +3,5 @@ backups/
 secrets/
 __pycache__/
 *.pyc
+# Each person's own servers and locations.
+settings.json

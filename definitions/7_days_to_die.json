@@ -1,11 +1,22 @@
 {
   "id": "7_days_to_die",
   "name": "7 Days to Die",
-  "install_dir": "D:\\7 Days to Die",
+  "size_gb": 17,
   "executable": "7DaysToDieServer.exe",
-  "start_script": "7DaysServerStart.bat",
+  "start_script": "StartServer.bat",
   "needs_script": true,
-  "edit_script": "7DaysServerStart.bat",
+  "edit_script": "{$start_script}",
+  "stock_scripts": ["startdedicated.bat"],
+  "from_script": {"config_file": {"option": "-configfile", "default": "myserverconfig.xml", "absent": "serverconfig.xml"}},
+  "setup": {
+    "files": [
+      {"file": "myserverconfig.xml", "copy": "serverconfig.xml"},
+      {"file": "{script}.bat", "lines": [
+        "@echo off", "cd /d \"%~dp0\"", "set SteamAppId=251570", "set SteamGameId=251570",
+        "7DaysToDieServer.exe -logfile \"%~dp0output_log_dedi.txt\" -quit -batchmode -nographics -configfile=myserverconfig.xml -dedicated"]}],
+    "values": {"settings": {"ServerName": "{name}", "GameName": "{simple_name}"}}
+  },
+  "after_install": "For players outside your network, forward port 26900 (TCP and UDP) and 26901 to 26903 (UDP) on your router.",
   "steam_app_id": 294420,
   "branches": [
     ["public", "Stable"],
@@ -24,7 +35,7 @@
     {"label": "Open mods", "path": "Mods"}
   ],
   "log": {
-    "path": "7DaysToDieServer_Data\\output_log_dedi*.txt",
+    "path": ["7DaysToDieServer_Data\\output_log_dedi*.txt", "output_log_dedi*.txt"],
     "tidy": [
       ["^\\d{4}-(\\d\\d)-(\\d\\d)T(\\d\\d:\\d\\d:\\d\\d) [\\d.]+ INF ", "\\1-\\2 \\3  "],
       ["^\\d{4}-(\\d\\d)-(\\d\\d)T(\\d\\d:\\d\\d:\\d\\d) [\\d.]+ (WRN|ERR|EXC) ", "\\1-\\2 \\3  \\4 "]
@@ -51,7 +62,7 @@
       "id": "settings",
       "title": "Settings",
       "format": "xml_properties",
-      "path": "myserverconfig.xml",
+      "path": "{$config_file}",
       "defaults_from": "serverconfig.xml",
       "intro": "Settings that aren't in your file yet show the game's default. They're only added to it if you change them.",
       "hidden": [["GameMode"]],

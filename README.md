@@ -8,10 +8,26 @@ Space Engineers, StarRupture, Valheim, V Rising and Terraria so far. Other games
 ## Setup
 
 1. Install Python 3.12, then run `py -3.12 -m pip install -r requirements.txt` in this folder.
-2. In each file in `definitions`, set `install_dir` to where that server is installed. Delete the files for servers you
-   don't have.
-3. Double-click `Server Manager.bat`.
-4. If you don't have SteamCMD in `D:\steamcmd`, open the **SteamCMD** page to install it or choose where it is.
+2. Double-click `Server Manager.bat`. The first time, it opens the **Add a server** page.
+
+NSSM is only needed for running servers as services. Get it from [nssm.cc](https://nssm.cc); the app asks where it is
+if it can't find it.
+
+## Adding servers
+
+**A server you already have:** click **Find servers on this PC**, or choose its folder. The app looks in the first few
+folder levels of each drive and in your Steam libraries. Then choose the script you start it with. Adding a server
+doesn't change its files, unless you have the app create a start script for it.
+
+**A new server:** choose the game, a name and where to install it. The page shows the exact folder and the free space
+first. Servers are downloaded with SteamCMD, which the **SteamCMD** page can install for you (Terraria comes from
+terraria.org). The app then creates a start script if the game needs one. If you stop a download, install to the same
+folder again to carry on.
+
+You can add several servers of the same game. Give each its own ports in its settings.
+
+**App settings** on a server's Overview tab changes its name, folder or start script. **Remove from app** leaves the
+server and its files alone. The list is kept in `settings.json`, which isn't part of this repository.
 
 ## Good to know
 
@@ -24,16 +40,16 @@ Space Engineers, StarRupture, Valheim, V Rising and Terraria so far. Other games
 - Satisfactory's API token is stored in `secrets`, encrypted for your Windows account. On another PC or account, connect again.
 - Palworld's player list needs its REST API, which you can turn on in the Settings tab.
 - 7 Days to Die is saved and closed through its telnet console, so leave telnet on. Its settings file is
-  `myserverconfig.xml`, and the start script has to use that one.
-- Core Keeper's settings are the options in its start script, `LaunchActual.ps1`. That's a copy of the game's own
-  `Launch.ps1`, which updates overwrite.
+  the one named in its start script. New servers get `myserverconfig.xml`, because updates overwrite `serverconfig.xml`.
+- Core Keeper's settings are the options in the PowerShell script that its start script runs. Use a copy of the game's
+  own `Launch.ps1`, because updates overwrite that one.
 - Valheim's settings, StarRupture's name and ports, and V Rising's name and world are options in their start scripts.
-  Each definition names the script (`start_script` and `path`), so change those if yours is called something else.
+  Choose the right script under **App settings**.
 - StarRupture only loads its world by itself if `DSSettings.txt` exists. The World tab creates it.
-- V Rising's other settings are saved in `save-data\Settings`, because updates overwrite the files in
+- V Rising's other settings are saved in the `Settings` folder of its save folder, because updates overwrite the files in
   `VRisingServer_Data`.
-- Space Engineers keeps its settings and worlds in an `Instance` folder in the server's own folder. Save the Server tab
-  once before the first start. It can't run as an NSSM service, because NSSM couldn't ask it to save and close.
+- Space Engineers keeps its settings and worlds in an `Instance` folder in the server's own folder, unless you choose
+  another one when you add it. Save the Server tab once before the first start. It can't run as an NSSM service, because NSSM couldn't ask it to save and close.
 - Terraria only saves when told to in its console, so the app types `save` or `exit` there. Stopping its service any
   other way, including on the All services page or by shutting down Windows, loses progress since the last save. It
   doesn't come from SteamCMD, so there's no Update tab.
@@ -41,18 +57,24 @@ Space Engineers, StarRupture, Valheim, V Rising and Terraria so far. Other games
   before running it. If SteamCMD moves, choose its new place there with **Use another copy…**. The location is kept in
   `settings.json`.
 
-## Adding another server
+## Supporting another game
 
-Each file in `definitions` describes one server; `windrose.json` is the example to copy. Restart the app to load a
+Each file in `definitions` describes one game; `windrose.json` is the example to copy. Restart the app to load a
 new one. The main parts:
 
 | Key | Meaning |
 | --- | --- |
-| `install_dir`, `executable`, `arguments` | What to run. `executable` is the game process itself, not a launcher or script. `{install_dir}` can be used in `arguments`. |
+| `executable`, `arguments` | What to run. `executable` is the game process itself, not a launcher or script. `{install_dir}` can be used in `arguments`. |
 | `steam_app_id` | Used by the Update tab. Leave it out for servers that don't come from Steam. |
+| `size_gb` | About how much space a new install needs. |
+| `setup` | What to do after installing: `folders` and `files` to create, and `values` to fill in for each config. |
+| `after_install` | What to tell the user once it's installed. |
 | `launcher` | Program that starts `executable`, if the game has a separate one. |
 | `branches` | Steam versions to offer on the Update tab. |
 | `start_script`, `needs_script` | The script that starts the server. Set `needs_script` to `true` if the server always has to be started through it. |
+| `stock_scripts` | Scripts that come with the game, which updates overwrite. |
+| `from_script` | Values read from an option in the start script, such as the name of a config file. `{$name}` uses one anywhere in the definition, and `{$start_script}` is the script itself. |
+| `data_dir` | For games that can keep settings and worlds outside the server's folder. `{$data_dir}` is the chosen folder. |
 | `stop_method` | How to ask the server to close: `ctrl_c` (the default) or `window`, for servers without a console of their own. |
 | `console` | For servers that only save when told to in their console: the `save` and `stop` commands, and the setting that holds the world file. |
 | `count_players` | The setting that holds the port, to count connections when the log can't show who is online. |
@@ -74,7 +96,7 @@ PowerShell start script, as in `core_keeper.json`, and `"batch_options"` for opt
 Give a config file `create` if the app may create it: its starting content, or `{}` to save only what differs from
 `defaults_from`.
 
-A service belongs to a server when NSSM runs something from that server's `install_dir`.
+A service belongs to a server when NSSM runs something from that server's folder.
 
 ## Tests
 

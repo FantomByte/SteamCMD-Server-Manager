@@ -8,10 +8,11 @@ import winreg
 
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 
-from . import configs, services, steamcmd
+from . import configs, services, settings, steamcmd
+from .add_page import AddPage, ServerDialog, pick_nssm
 from .api_page import ApiPage
 from .config_form import ConfigForm
-from .servers import BASE, load_servers
+from .servers import BASE, load_games, load_servers, make_server
 from .steamcmd_page import SteamCmdPage
 
 LIGHT = dict(bg="#f4f5f6", panel="#ffffff", text="#1c2226", muted="#5c6870", line="#d5dade", accent="#1f6f78",
@@ -217,7 +218,7 @@ class NewServiceDialog(W.QDialog):
         form.addRow(buttons)
 
     def browse(self):
-        path, _ = W.QFileDialog.getOpenFileName(self, "Choose a program or script", "D:\\",
+        path, _ = W.QFileDialog.getOpenFileName(self, "Choose a program or script", self.folder.text(),
                                                 "Programs and scripts (*.exe *.bat *.cmd)")
         if path:
             path = os.path.normpath(path)
@@ -372,9 +373,10 @@ class ServicesPage(W.QWidget):
         self.win.remove_service(self.current())
 
     def create(self):
-        d = NewServiceDialog(self)
-        if d.exec_():
-            op = {"op": "install", "nssm": services.find_nssm(), "name": d.name.text().strip(),
+        nssm = pick_nssm(self.win)
+        d = nssm and NewServiceDialog(self)
+        if d and d.exec_():
+            op = {"op": "install", "nssm": nssm, "name": d.name.text().strip(),
                   "application": d.app.text(), "directory": d.folder.text(), "arguments": d.args.text(),
                   "start": d.start.currentData()}
             self.win.run_job(f"Creating {op['name']}", lambda _: services.change([op]))
@@ -465,6 +467,8 @@ class ServerPage(W.QWidget):
         if self.server.d.get("edit_script"):
             row.addWidget(W.QPushButton("Edit start script", clicked=self.edit_script))
         row.addStretch(1)
+        row.addWidget(W.QPushButton("App settings…", clicked=lambda: self.win.edit_server(self.server)))
+        row.addWidget(W.QPushButton("Remove from app", clicked=lambda: self.win.drop_server(self.server)))
         col.addLayout(row)
         col.addStretch(1)
         return page
@@ -623,7 +627,10 @@ class ServerPage(W.QWidget):
         name = self.svc_name.text().strip()
         if not name or "/" in name or "\\" in name:
             return W.QMessageBox.warning(self, "Check the name", "Enter a service name without slashes.")
-        op = {"op": "install", "nssm": services.find_nssm(), "name": name, "application": s.script or s.exe,
+        nssm = pick_nssm(self.win)
+        if not nssm:
+            return
+        op = {"op": "install", "nssm": nssm, "name": name, "application": s.script or s.exe,
               "directory": s.dir, "arguments": "" if s.script else subprocess.list2cmdline(s.arguments),
               "description": d.get("service", {}).get("description"), "start": self.svc_start.currentData(),
               "stop_timeout": None if s.console else s.stop_timeout, "stop_method": s.stop_method, "priority": "ABOVE_NORMAL_PRIORITY_CLASS"}
@@ -690,7 +697,7 @@ class ServerPage(W.QWidget):
         row.addStretch(1)
         col.addLayout(row)
         self.update_out = W.QPlainTextEdit(readOnly=True, objectName="mono",
-                                           placeholderText="SteamCMD's output appears here.")
+                                           placeholderText="SteamCMD's output appears here, mostly once it finishes.")
         col.addWidget(self.update_out, 1)
         return page
 
@@ -699,6 +706,10 @@ class ServerPage(W.QWidget):
         if not os.path.isfile(exe):
             return W.QMessageBox.warning(self, "SteamCMD not found", f"There's no file at {exe}. Install it, or "
                                          "choose where it is, on the SteamCMD page.")
+        if self.server.in_steam and not self.win.ask(
+                "Update it with SteamCMD?", "This server is in a Steam library. If you installed it with Steam, update it "
+                "there instead, or Steam may lose track of it.", "Update with SteamCMD"):
+            return
         branch = self.branch.currentData() if self.branch else None
         now = self.snap["build"] and self.snap["build"]["branch"]
         if branch and now and branch != now and not self.win.ask(
@@ -815,7 +826,7 @@ class ServerPage(W.QWidget):
                 self.branch_set = True
             branch = f" ({self.branch.itemText(self.branch.findData(b['branch']))})" if self.branch and b else ""
             self.build.setText(f"Installed build {b['build']}{branch}, updated {when}" if b else "Not installed through SteamCMD")
-            self.update_b.setEnabled(not self.win.job)
+            self.update_b.setEnabled(not self.win.job and not self.win.download)
         self.show_log()
         self.set_buttons()
 
@@ -827,9 +838,11 @@ class Window(W.QMainWindow):
         self.setWindowIcon(app_icon())
         self.resize(1120, 780)
         self.setMinimumSize(900, 560)
-        self.job = None
+        self.job = self.download = None
         self.last = None
-        self.servers, errors = load_servers()
+        self.games, errors = load_games()
+        self.servers, more = load_servers(self.games)
+        errors += more
         root = W.QWidget(objectName="page")
         self.setCentralWidget(root)
         row = W.QHBoxLayout(root)
@@ -861,8 +874,13 @@ class Window(W.QMainWindow):
         self.steamcmd_page = SteamCmdPage(self)
         self.nav.addItem("SteamCMD")
         self.stack.addWidget(self.steamcmd_page)
+        self.add_page = AddPage(self)
+        self.nav.addItem("Add a server")
+        self.stack.addWidget(self.add_page)
         self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.nav.setCurrentRow(0)
+        if not self.servers:
+            self.show_page(self.add_page)
         self.poller = Poller(self.servers)
         self.poller.ready.connect(self.refresh)
         self.poller.start()
@@ -887,23 +905,90 @@ class Window(W.QMainWindow):
         box.exec_()
         return box.clickedButton() is yes
 
+    # ---- the list of servers ----
+    def show_page(self, page):
+        self.nav.setCurrentRow(self.stack.indexOf(page))
+
+    def _take_out(self, server_id):
+        """Takes a server's page out of the window. Returns where it was, or None."""
+        row = next((i for i, s in enumerate(self.servers) if s.id == server_id), None)
+        if row is not None:
+            page = self.pages.pop(server_id)
+            self.servers = self.servers[:row] + self.servers[row + 1:]
+            self.nav.takeItem(row)
+            self.stack.removeWidget(page)
+            page.deleteLater()
+        return row
+
+    def put_server(self, entry, show=True):
+        """Saves a new or changed server and shows it. Returns whether that worked."""
+        try:
+            server = make_server(self.games[entry["game"]], entry)
+            settings.put_server(entry)
+        except (OSError, settings.SettingsError, configs.ConfigError) as e:
+            W.QMessageBox.warning(self, "Not saved", str(e))
+            return False
+        current = self.stack.currentWidget()
+        old = self.pages.get(server.id)
+        row = self._take_out(server.id)
+        row = len(self.servers) if row is None else row
+        self.servers = self.servers[:row] + [server] + self.servers[row:]
+        self.pages[server.id] = page = ServerPage(self, server)
+        self.stack.insertWidget(row, page)
+        self.nav.insertItem(row, W.QListWidgetItem(dot(STATE_COLORS["Stopped"]), server.name))
+        self._after_change(page if show or current is old else current)
+        return True
+
+    def _after_change(self, page):
+        self.poller.servers = self.servers
+        self.nav.setCurrentRow(self.stack.indexOf(page))
+        self.stack.setCurrentWidget(page)
+        self.poller.wake.release()
+        self.redraw()
+
+    def edit_server(self, server):
+        page = self.pages[server.id]
+        if self.job or any(f.changes() for f in page.forms):
+            return W.QMessageBox.information(self, "Not now", "Save or discard your changes to this server first."
+                                             if not self.job else "Wait for the current step to finish first.")
+        entry = next((e for e in settings.servers() if e.get("id") == server.id), None)
+        if entry:
+            dialog = ServerDialog(self, self.games[server.game], {**entry, "name": server.name}, adding=False)
+            if dialog.exec_():
+                self.put_server(dialog.entry)
+
+    def drop_server(self, server):
+        if self.job:
+            return
+        if self.ask(f"Remove {server.name} from the app?", "The server itself, its worlds and its service stay as they "
+                    "are. You can add it again at any time.", "Remove from app"):
+            try:
+                settings.remove_server(server.id)
+            except (OSError, settings.SettingsError) as e:
+                return W.QMessageBox.warning(self, "Not removed", str(e))
+            row = self._take_out(server.id)
+            self._after_change(self.stack.widget(min(row, len(self.servers) - 1)) if self.servers else self.add_page)
+
     def remove_service(self, s):
         if self.ask(f"Remove the {s['display']} service?", "The server's files and saves stay where they are. "
                     "To get the service back you'd have to create it again.", "Remove service"):
             op = {"op": "remove", "name": s["name"], "nssm": s["nssm"]}
             self.run_job(f"Removing {s['display']}", lambda _: services.change([op]))
 
-    def run_job(self, title, work, report=None, done=None):
-        if self.job:
+    def run_job(self, title, work, report=None, done=None, background=False):
+        """Runs one thing at a time. A long download goes in the background, so servers can still be used."""
+        slot = "download" if background else "job"
+        if getattr(self, slot):
             return
-        self.job = job = Job(work)
+        job = Job(work)
+        setattr(self, slot, job)
         self.statusBar().showMessage(title + "…")
         if report:
             job.progress.connect(report)
 
         def end(message, error=None):
             job.wait()
-            self.job = None
+            setattr(self, slot, None)
             self.statusBar().showMessage(message, 8000)
             if done and not error:
                 done()
@@ -927,15 +1012,18 @@ class Window(W.QMainWindow):
         if not self.last:
             return
         for i, s in enumerate(self.servers):
-            snap = self.last["servers"][s.id]
+            snap = self.last["servers"].get(s.id)
+            if not snap:
+                continue  # just added
             self.pages[s.id].refresh(snap)
             self.nav.item(i).setIcon(dot(STATE_COLORS.get(snap["state"], "#d08a1d")))
             self.nav.item(i).setToolTip(snap["state"])
         self.services_page.refresh(self.last["services"])
         self.steamcmd_page.refresh()
+        self.add_page.refresh()
 
     def closeEvent(self, event):
-        if self.job:
+        if self.job or self.download:
             W.QMessageBox.information(self, "Still working", "Wait for the current step to finish, then close.")
             return event.ignore()
         unsaved = any(f.changes() for p in self.pages.values() for f in p.forms + [p.api_page] if f)

@@ -1,51 +1,41 @@
 """Installs, updates and runs SteamCMD."""
 import glob
 import io
-import json
 import os
 import re
+import shutil
 import subprocess
+import threading
 import urllib.request
 import zipfile
 
 import psutil
 
-from .configs import atomic_write
+from . import settings
 
-BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SETTINGS = os.path.join(BASE, "settings.json")
 DOWNLOAD = "https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip"
 VERSIONS = "https://client-update.steamstatic.com/steam_cmd_"  # + win32 or win64
 MAX_DOWNLOAD = 50 * 2 ** 20
+_running = None  # the SteamCMD this app started
 
 
 class SteamCmdError(Exception):
     pass
 
 
-def _settings():
-    try:
-        with open(SETTINGS, encoding="utf-8-sig") as f:
-            data = json.load(f)
-    except FileNotFoundError:
-        return {}
-    except ValueError:
-        raise SteamCmdError("settings.json can't be read, because it isn't valid JSON. Fix or delete it first.")
-    return data if isinstance(data, dict) else {}
-
-
 def find():
-    try:
-        return _settings().get("steamcmd") or r"D:\steamcmd\steamcmd.exe"
-    except (OSError, SteamCmdError):
-        return r"D:\steamcmd\steamcmd.exe"
+    """Where steamcmd.exe is, or where it would usually be."""
+    chosen = settings.get("steamcmd")
+    if chosen:
+        return chosen
+    usual = [os.path.join(p.mountpoint, "steamcmd", "steamcmd.exe") for p in psutil.disk_partitions() if "fixed" in p.opts]
+    usual.append(shutil.which("steamcmd.exe"))
+    return next((p for p in usual if p and os.path.isfile(p)), r"C:\steamcmd\steamcmd.exe")
 
 
 def use(exe):
     """Remembers where steamcmd.exe is."""
-    data = _settings()
-    data["steamcmd"] = os.path.normpath(exe)
-    atomic_write(SETTINGS, (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+    settings.put("steamcmd", os.path.normpath(exe))
 
 
 def _version(text):
@@ -69,20 +59,20 @@ def installed_version(exe):
     return max(found, default=None)
 
 
-def _get(url, limit):
+def fetch(url, limit, site="Valve's download server"):
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     try:
         with urllib.request.urlopen(request, timeout=15) as r:
             data = r.read(limit + 1)
     except OSError as e:
-        raise SteamCmdError(f"Couldn't reach Valve's download server: {getattr(e, 'reason', e)}")
+        raise SteamCmdError(f"Couldn't reach {site}: {getattr(e, 'reason', e)}")
     if len(data) > limit:
-        raise SteamCmdError("Valve's download server sent something unexpected. Nothing was changed.")
+        raise SteamCmdError(f"{site} sent something unexpected. Nothing was changed.")
     return data
 
 
 def latest_version(platform="win64"):
-    version = _version(_get(VERSIONS + platform, 2 ** 20).decode("utf-8", "replace"))
+    version = _version(fetch(VERSIONS + platform, 2 ** 20).decode("utf-8", "replace"))
     if not version:
         raise SteamCmdError("Valve's download server didn't say which version is the latest.")
     return version
@@ -93,17 +83,38 @@ def check_free():
         raise SteamCmdError("SteamCMD is already running. Wait for it to finish, then try again.")
 
 
-def run(exe, args, report):
-    """Runs SteamCMD to the end, reporting each line it prints."""
+def run(exe, args, report, progress=None):
+    """Runs SteamCMD to the end, reporting each line it prints. It holds most of them back until it's done, so progress
+    is told every few seconds how many bytes it has written."""
+    global _running
     check_free()
-    p = subprocess.Popen([exe] + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+    _running = p = subprocess.Popen([exe] + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                          cwd=os.path.dirname(exe), creationflags=subprocess.CREATE_NO_WINDOW, text=True,
                          encoding="utf-8", errors="replace")
+    done = threading.Event()
+
+    def watch():
+        while not done.wait(2):
+            try:
+                progress(psutil.Process(p.pid).io_counters().write_bytes)
+            except psutil.Error:
+                return
+    if progress:
+        threading.Thread(target=watch, daemon=True).start()
     for line in p.stdout:
         line = re.sub(r"\x1b\[[0-9;]*m", "", line).rstrip()
         if line:
             report(line)
+    done.set()
+    _running = None
     return p.wait()
+
+
+def cancel():
+    """Ends the SteamCMD this app started. It carries on where it left off next time."""
+    p = _running
+    if p:
+        p.terminate()
 
 
 def update(exe, report):
@@ -155,12 +166,12 @@ def _check_signature(path):
 def install(folder, report):
     """Downloads SteamCMD into an empty or new folder, lets it set itself up, and starts using it."""
     check_free()
-    _settings()  # fail now rather than after the download
+    settings.load()  # fail now rather than after the download
     if os.path.isdir(folder) and os.listdir(folder):
         raise SteamCmdError(f"{folder} already has files in it. Choose another folder.")
     report("Downloading SteamCMD from Valve…")
     try:
-        with zipfile.ZipFile(io.BytesIO(_get(DOWNLOAD, MAX_DOWNLOAD))) as z:
+        with zipfile.ZipFile(io.BytesIO(fetch(DOWNLOAD, MAX_DOWNLOAD))) as z:
             if z.getinfo("steamcmd.exe").file_size > MAX_DOWNLOAD:
                 raise ValueError
             program = z.read("steamcmd.exe")

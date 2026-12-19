@@ -4,7 +4,7 @@ import os
 
 from PyQt5 import QtCore, QtWidgets as W
 
-from . import steamcmd
+from . import settings, steamcmd
 
 
 def built(version):
@@ -56,7 +56,7 @@ class SteamCmdPage(W.QWidget):
 
     def refresh(self):
         exe = steamcmd.find()
-        there, have, free = os.path.isfile(exe), steamcmd.installed_version(exe), not self.win.job
+        there, have, free = os.path.isfile(exe), steamcmd.installed_version(exe), not (self.win.job or self.win.download)
         self.place.setText(exe if there else f"Not found at {exe}")
         self.version.setText(built(have[0]) if have else "Not set up yet. Choose Update to finish it." if there
                              else "Not installed")
@@ -102,7 +102,7 @@ class SteamCmdPage(W.QWidget):
     def use(self, path):
         try:
             steamcmd.use(path)
-        except (OSError, steamcmd.SteamCmdError) as e:
+        except (OSError, settings.SettingsError) as e:
             return W.QMessageBox.warning(self, "Location not changed", str(e))
         self.check()
 

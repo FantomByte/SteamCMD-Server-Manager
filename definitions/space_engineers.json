@@ -1,9 +1,16 @@
 {
   "id": "space_engineers",
   "name": "Space Engineers",
-  "install_dir": "D:\\Space Engineers",
+  "size_gb": 6,
+  "data_dir": {
+    "default": "Instance", "holds": "SpaceEngineers-Dedicated.cfg",
+    "usual": ["%APPDATA%\\SpaceEngineersDedicated", "%PROGRAMDATA%\\SpaceEngineersDedicated\\*"],
+    "help": "The folder with SpaceEngineers-Dedicated.cfg and Saves. Servers set up with the game's own tool usually keep it in ProgramData or AppData."
+  },
+  "setup": {"values": {"server": {"ServerName": "{name}"}}},
+  "after_install": "Check the Server tab before the first start. For players outside your network, forward port 27016 (UDP) on your router.",
   "executable": "DedicatedServer64\\SpaceEngineersDedicated.exe",
-  "arguments": ["-console", "-path", "{install_dir}\\Instance"],
+  "arguments": ["-console", "-path", "{$data_dir}"],
   "needs_config": "server",
   "steam_app_id": 298740,
   "stop_timeout": 120,
@@ -14,7 +21,7 @@
     "note": "Not available for Space Engineers. As an NSSM service it has no console, so it can't be asked to save and close, and stopping it could lose progress. Start it from here instead."
   },
   "log": {
-    "path": "Instance\\SpaceEngineersDedicated*.log",
+    "path": "{$data_dir}\\SpaceEngineersDedicated*.log",
     "important": "Game ready\\.\\.\\.|OnConnectedClient|Loading last session|Server Name:|World Name:|Session loaded|Exiting\\.\\.|Authentication failed|banned|does not match|service is not running|Unable to download|[Ee]xception|ERROR",
     "ready": "Game ready\\.\\.\\.",
     "joined": "OnConnectedClient (.+) attempt"
@@ -29,7 +36,7 @@
       "id": "server",
       "title": "Server",
       "format": "xml_elements",
-      "path": "Instance\\SpaceEngineers-Dedicated.cfg",
+      "path": "{$data_dir}\\SpaceEngineers-Dedicated.cfg",
       "create": [
         "<?xml version=\"1.0\"?>",
         "<MyConfigDedicated xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">",
@@ -215,10 +222,10 @@
       "id": "world",
       "title": "World",
       "format": "xml_elements",
-      "glob": "Instance\\Saves\\*\\Sandbox_config.sbc",
+      "glob": "{$data_dir}\\Saves\\*\\Sandbox_config.sbc",
       "file_value": ["SessionName"],
       "file_label": ["SessionName"],
-      "also_backup": ["Instance\\Saves\\{folder}\\Sandbox.sbc"],
+      "also_backup": ["{$data_dir}\\Saves\\{folder}\\Sandbox.sbc"],
       "intro": "Settings of a world that already exists.",
       "hidden": [
         ["LastSaveTime"],

@@ -1,11 +1,20 @@
 {
   "id": "valheim",
   "name": "Valheim",
-  "install_dir": "D:\\Valheim",
+  "size_gb": 2,
   "executable": "valheim_server.exe",
-  "start_script": "Valheim_Server_Start(Custom).bat",
+  "start_script": "StartServer.bat",
   "needs_script": true,
-  "edit_script": "Valheim_Server_Start(Custom).bat",
+  "edit_script": "{$start_script}",
+  "stock_scripts": ["start_headless_server.bat"],
+  "from_script": {"log_file": {"option": "-logFile", "default": "BepInEx\\LogOutput.log", "absent": "BepInEx\\LogOutput.log"}},
+  "setup": {
+    "files": [{"file": "{script}.bat", "lines": [
+      "@echo off", "cd /d \"%~dp0\"", "set SteamAppId=892970",
+      "valheim_server -nographics -batchmode -name \"{name}\" -port 2456 -world \"Dedicated\" -password \"{password}\" -logFile \"valheim_server.log\""]}],
+    "values": {"options": {"savedir": "{install_dir}\\Saves"}}
+  },
+  "after_install": "It has a random password, which you can see on the Settings tab. For players outside your network, forward ports 2456 to 2458 (UDP) on your router.",
   "steam_app_id": 896660,
   "stop_timeout": 90,
   "service": {
@@ -14,9 +23,9 @@
     "note": "Worlds are kept in the profile of the Windows account that runs the server. Under Local System it would start an empty world."
   },
   "log": {
-    "path": "BepInEx\\LogOutput.log",
+    "path": "{$log_file}",
     "tidy": [["^\\[(\\w+) *: *(?:Unity Log)?([^\\]]*)\\] ", "\\1  \\2  "], [" {3,}", "  "]],
-    "note": "This is the BepInEx log, so it only exists while the mod loader is installed.",
+    "note": "This shows {$log_file}. A BepInEx log only exists while that mod loader is installed. To keep a log without it, add -logFile and a file name to the start script.",
     "important": "Game server connected|Valheim version|LoadWorld:|Got character ZDOID|World saved|OnApplicationQuit|newer version|is outdated|^(?:Error|Fatal)(?!.*(?:shader|Shader|render path|AsyncResource|cinematic|Video))",
     "ready": "Game server connected\\s*$",
     "joined": "Got character ZDOID from (?P<name>.+?) : (?P<id>-?[1-9]\\d*):",
@@ -35,13 +44,13 @@
       "id": "options",
       "title": "Settings",
       "format": "batch_options",
-      "path": "Valheim_Server_Start(Custom).bat",
+      "path": "{$start_script}",
       "program": "valheim_server",
       "two_words": ["modifier"],
       "switches": ["setkey"],
       "first": ["preset"],
-      "intro": "These are the options in your start script, Valheim_Server_Start(Custom).bat. Ones that aren't in it yet show the game's default, and are only added if you change them. Mods have their own files in BepInEx\\config.",
-      "hidden": [["nographics"], ["batchmode"]],
+      "intro": "These are the options in your start script, {$start_script}. Ones that aren't in it yet show the game's default, and are only added if you change them. Mods have their own files in BepInEx\\config.",
+      "hidden": [["nographics"], ["batchmode"], ["logFile"]],
       "rules": [
         {"type": "not_inside", "text": "password", "other": "name", "message": "The password can't be part of the server name. Valheim refuses to start."}
       ],

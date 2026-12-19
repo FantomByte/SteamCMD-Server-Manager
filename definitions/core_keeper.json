@@ -1,11 +1,33 @@
 {
   "id": "core_keeper",
   "name": "Core Keeper",
-  "install_dir": "D:\\Core Keeper",
+  "size_gb": 1,
   "executable": "CoreKeeperServer.exe",
-  "start_script": "LaunchActual.bat",
+  "start_script": "StartServer.bat",
   "needs_script": true,
-  "edit_script": "LaunchActual.ps1",
+  "edit_script": "{$options_script}",
+  "stock_scripts": ["Launch.bat"],
+  "from_script": {"options_script": {"option": "-File", "default": "{$script}.ps1", "absent": "{$script}.ps1"}},
+  "setup": {
+    "files": [
+      {"file": "{script}.ps1", "lines": [
+        "# Starts the Core Keeper server, and ends when the server does.",
+        "Set-Location $PSScriptRoot",
+        "$CoreKeeperArguments = @(\"-batchmode\", \"-logfile\", \"CoreKeeperServerLog.txt\") + $args",
+        "$server = Start-Process -PassThru -FilePath \"$PSScriptRoot\\CoreKeeperServer.exe\" -ArgumentList $CoreKeeperArguments",
+        "Write-Host \"Core Keeper is running. Press Ctrl+C here to save and stop it.\"",
+        "try {",
+        "    Wait-Process -InputObject $server",
+        "} finally {",
+        "    if (!$server.HasExited) {",
+        "        taskkill /pid $server.Id",
+        "        $server.WaitForExit()",
+        "    }",
+        "}"]},
+      {"file": "{script}.bat", "lines": ["@echo off", "cd /d \"%~dp0\"", "powershell -executionpolicy bypass -File \"{script}.ps1\" %*"]}],
+    "values": {"options": {"worldname": "{name}", "maxplayers": 8, "datapath": "{install_dir}\\Saves"}}
+  },
+  "after_install": "Start it once, then give your friends the Game ID from the Overview tab.",
   "steam_app_id": 1963720,
   "stop_method": "window",
   "stop_timeout": 30,
@@ -16,14 +38,17 @@
   },
   "log": {
     "path": "CoreKeeperServerLog.txt",
-    "important": "^Version: |Started session|player .+ connected|quit request|game port|Listening on|[Ee]xception|^(?!.*(?:video|discord)).*[Ee]rror",
-    "ready": "Started session with Game ID",
+    "important": "^(?:Game v|V)ersion: |Started session|player .+ connected|quit request|game port|Listening on|[Ee]xception|^(?!.*(?:video|discord)).*[Ee]rror",
+    "ready": "Started session with (?:Game ID|info)",
     "joined": "^\\[userid:\\d+\\] player (.+) connected islocalplayer=False",
-    "facts": [{"label": "Version at last start", "pattern": "^Version: (\\S+)"}]
+    "facts": [
+      {"label": "Version at last start", "pattern": "^(?:Game v|V)ersion: (\\S+)"},
+      {"label": "Game ID", "pattern": "Started session with (?:Game ID|info:) (\\w+)"}
+    ]
   },
   "overview": [
     {"label": "Server name", "config": "options", "template": "{worldname}"},
-    {"label": "Game ID", "config": "options", "template": "{gameid}", "when": "gameid", "copy": true},
+    {"label": "Game ID", "from_log": true, "copy": true},
     {"label": "Listens on", "config": "options", "template": "{ip}:{port}", "when": "port"},
     {"label": "Player limit", "config": "options", "template": "{maxplayers}"},
     {"label": "Version at last start", "from_log": true}
@@ -33,9 +58,9 @@
       "id": "options",
       "title": "Settings",
       "format": "script_options",
-      "path": "LaunchActual.ps1",
+      "path": "{$options_script}",
       "variable": "CoreKeeperArguments",
-      "intro": "These are the options in your start script, LaunchActual.ps1. Ones that aren't in it yet show the game's default, and are only added if you change them.",
+      "intro": "These are the options in your start script, {$options_script}. Ones that aren't in it yet show the game's default, and are only added if you change them.",
       "hidden": [["batchmode"], ["logfile"]],
       "notices": [
         {"key": "worldname", "pattern": "^'", "text": "The server's name is cut off at the first space, because the start script has single quotes around it. Type the full name on the Settings tab and save to fix it."}
@@ -46,7 +71,7 @@
           "fields": [
             {"key": "worldname", "label": "Server name", "type": "text", "default": "Core Keeper Server"},
             {"key": "maxplayers", "label": "Player limit", "type": "int", "min": 1, "max": 100, "default": 100},
-            {"key": "gameid", "label": "Game ID", "type": "text", "pattern": "|[A-NP-XZa-wz1-9]{28}", "pattern_help": "The Game ID has to be 28 letters and digits, without Y, y, x, 0 or O.", "default": "", "help": "What friends type in to join. Leave it empty for a new one at each start."},
+            {"key": "gameid", "label": "Game ID", "type": "text", "pattern": "|[A-NP-XZa-wz1-9]{15,28}", "pattern_help": "The Game ID has to be 15 to 28 letters and digits, without Y, y, x, 0 or O.", "default": "", "help": "What friends type in to join. Leave it empty for a new one at each start."},
             {"key": "season", "label": "Season", "type": "choice", "options": [["-1", "By date"], ["0", "None"], ["1", "Easter"], ["2", "Halloween"], ["3", "Christmas"], ["4", "Valentine"], ["5", "Anniversary"], ["6", "Cherry blossom"]], "default": "-1"}
           ]
         },

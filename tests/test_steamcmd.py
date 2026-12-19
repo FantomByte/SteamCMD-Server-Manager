@@ -11,7 +11,7 @@ from unittest import mock
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BASE)
-from manager import servers, steamcmd  # noqa: E402
+from manager import servers, settings, steamcmd  # noqa: E402
 
 
 def package(name="steamcmd.exe", content=b"program"):
@@ -29,7 +29,7 @@ class SteamCmd(unittest.TestCase):
         self.folder = os.path.join(self.dir, "steam")
         self.exe = os.path.join(self.folder, "steamcmd.exe")
         self.lines = []
-        for target, name, value in ((steamcmd, "SETTINGS", self.settings),
+        for target, name, value in ((settings, "PATH", self.settings),
                                     (steamcmd.psutil, "process_iter", lambda _: [])):
             p = mock.patch.object(target, name, value)
             p.start()
@@ -45,7 +45,9 @@ class SteamCmd(unittest.TestCase):
         open(self.exe, "w").close()
 
     def test_location(self):
-        self.assertEqual(steamcmd.find(), r"D:\steamcmd\steamcmd.exe")
+        with mock.patch.object(steamcmd.psutil, "disk_partitions", return_value=[]), \
+                mock.patch.object(steamcmd.shutil, "which", return_value=None):
+            self.assertEqual(steamcmd.find(), r"C:\steamcmd\steamcmd.exe")
         with open(self.settings, "w") as f:
             json.dump({"other": 1}, f)
         steamcmd.use("C:/a/steamcmd.exe")
@@ -56,7 +58,7 @@ class SteamCmd(unittest.TestCase):
     def test_broken_settings_are_kept(self):
         with open(self.settings, "w") as f:
             f.write("{oops")
-        with self.assertRaisesRegex(steamcmd.SteamCmdError, "valid JSON"):
+        with self.assertRaisesRegex(settings.SettingsError, "valid JSON"):
             steamcmd.use("x")
         with open(self.settings) as f:
             self.assertEqual(f.read(), "{oops")
@@ -86,7 +88,7 @@ class SteamCmd(unittest.TestCase):
             if after:
                 self.set_version(after)
             return 0
-        with mock.patch.object(steamcmd, "_get", side_effect=[data, b'"version" "5"']), \
+        with mock.patch.object(steamcmd, "fetch", side_effect=[data, b'"version" "5"']), \
                 mock.patch.object(steamcmd, "_check_signature", side_effect=signature), \
                 mock.patch.object(steamcmd, "run", side_effect=run) as ran:
             try:
@@ -124,7 +126,7 @@ class SteamCmd(unittest.TestCase):
     def test_update_that_does_not_take(self):
         self.put_exe()
         with mock.patch.object(steamcmd, "run", return_value=1), \
-                mock.patch.object(steamcmd, "_get", return_value=b'"version" "9"'):
+                mock.patch.object(steamcmd, "fetch", return_value=b'"version" "9"'):
             with self.assertRaisesRegex(steamcmd.SteamCmdError, "setting itself up"):
                 steamcmd.update(self.exe, self.lines.append)
             self.set_version(5)
@@ -146,7 +148,7 @@ class SteamCmd(unittest.TestCase):
         s, app = servers.Server(d), d["steam_app_id"]
 
         def fake(line):
-            def run(exe, args, report):
+            def run(exe, args, report, progress):
                 self.assertEqual(args, ["+force_install_dir", self.dir, "+login", "anonymous", "+app_update",
                                         str(app), "validate", "+quit"])
                 report(line)

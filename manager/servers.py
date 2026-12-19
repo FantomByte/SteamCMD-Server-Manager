@@ -1,5 +1,6 @@
 """A game server built from a definition file: process, log, config files, service, updates."""
 import collections
+import copy
 import ctypes
 import glob
 import json
@@ -11,7 +12,7 @@ import time
 
 import psutil
 
-from . import services, steamcmd
+from . import services, settings, steamcmd
 from .configs import ConfigError, ConfigFile, get_path
 from .palworld_api import PalworldApi
 from .satisfactory_api import SatisfactoryApi
@@ -31,10 +32,10 @@ class LogFollower:
     MAX_FIRST_READ = 64 * 1024 * 1024
 
     def __init__(self, spec, install_dir):
-        self.pattern = None
-        self.path = os.path.join(install_dir, spec["path"])
-        if "*" in spec["path"]:  # a new file each time the server starts
-            self.pattern = os.path.join(glob.escape(install_dir), spec["path"])
+        paths = spec["path"] if isinstance(spec["path"], list) else [spec["path"]]
+        self.path, self.patterns = os.path.join(install_dir, paths[0]), []
+        if len(paths) > 1 or "*" in paths[0]:  # a new file each time the server starts
+            self.patterns = [os.path.join(glob.escape(install_dir), p) for p in paths]
         self.tidy = [(re.compile(a), b) for a, b in spec.get("tidy", [])]
         self.important = re.compile(spec.get("important", "Warning|Error"))
         self.ready_re = re.compile(spec["ready"]) if spec.get("ready") else None
@@ -57,8 +58,9 @@ class LogFollower:
 
     def poll(self):
         try:
-            if self.pattern:
-                self.path = max(glob.glob(self.pattern), key=os.path.getmtime, default=self.path)
+            if self.patterns:
+                found = [p for pattern in self.patterns for p in glob.glob(pattern)]
+                self.path = max(found, key=os.path.getmtime, default=self.path)
             st = os.stat(self.path)
             if st.st_ino != self.file_id or st.st_size < self.pos:
                 self._reset()
@@ -121,9 +123,49 @@ class LogFollower:
             self.key_total += 1
 
 
+def _script_option(text, name):
+    """The value a start script gives an option, e.g. -logFile "x.log"."""
+    lines = [x for x in text.splitlines() if not re.match(r"\s*(rem\b|::|@?echo\b|#)", x, re.I)]
+    m = re.search(rf'(?<!\S){re.escape(name)}(?:=|\s+)(?:"([^"]+)"|([^\s"^]+))', "\n".join(lines), re.I)
+    return m and (m.group(1) or m.group(2))
+
+
+def resolve(definition):
+    """Fills in the {$...} parts of a definition: the start script's name, and what that script says about where the
+    server keeps its files."""
+    d = copy.deepcopy(definition)
+    script, folder = d.get("start_script") or "", os.path.normpath(d["install_dir"])
+    values = {"start_script": script, "script": os.path.splitext(script)[0]}
+    if "data_dir" in d:
+        chosen = d["data_dir"]
+        values["data_dir"] = os.path.join(folder, chosen["default"] if isinstance(chosen, dict) else chosen)
+    try:
+        with open(os.path.join(folder, script), encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        text = None
+    for name, spec in d.pop("from_script", {}).items():
+        value = re.sub(r"%~dp0\\?", "", _script_option(text or "", spec["option"]) or "", flags=re.I)
+        if not value or "%" in value:
+            value = os.path.expandvars(spec["default" if text is None else "absent"])
+        values[name] = os.path.normpath(value.replace("{$script}", values["script"]))
+
+    def fill(x):
+        if isinstance(x, dict):
+            return {k: fill(v) for k, v in x.items()}
+        if isinstance(x, list):
+            return [fill(v) for v in x]
+        if isinstance(x, str) and "{$" in x:
+            for k, v in values.items():
+                x = x.replace("{$" + k + "}", v)
+        return x
+    return fill(d)
+
+
 class Server:
     def __init__(self, definition):
-        d = self.d = definition
+        d = self.d = resolve(definition)
+        self.game = d.get("game", d["id"])
         self.id, self.name, self.dir = d["id"], d["name"], os.path.normpath(d["install_dir"])
         self.exe = os.path.join(self.dir, d["executable"])
         self.backups = os.path.join(BASE, "backups", self.id)
@@ -133,7 +175,7 @@ class Server:
         self.stop_method = d.get("stop_method", "ctrl_c")
         self.console = d.get("console")  # commands to type, for servers that don't save on Ctrl+C
         # Some servers get their options from a start script, so they always have to be run through it.
-        self.script = os.path.join(self.dir, d["start_script"]) if d.get("needs_script") else None
+        self.script = os.path.join(self.dir, d["start_script"]) if d.get("needs_script") and d.get("start_script") else None
         self.telnet = SevenDaysTelnet(self.configs[0]) if d.get("telnet") == "7_days" else None
         self._proc = None
         self._resume = []
@@ -166,7 +208,9 @@ class Server:
     def find_service(self, all_services):
         """The service that runs this server: anything NSSM runs from its folder."""
         folder = os.path.normcase(self.dir) + os.sep
-        mine = [s for s in all_services if os.path.normcase(s["application"]).startswith(folder)]
+        script = self.script and os.path.normcase(self.script)
+        mine = [s for s in all_services if os.path.normcase(s["application"]).startswith(folder)
+                or os.path.normcase(s["application"]) == script]
         wanted = self.d.get("service", {}).get("name")
         mine.sort(key=lambda s: (os.path.normcase(s["application"]) != os.path.normcase(self.exe),
                                  s["name"] != wanted))
@@ -220,8 +264,15 @@ class Server:
         return (any(c.status == psutil.CONN_LISTEN for c in mine),
                 sum(c.status == psutil.CONN_ESTABLISHED for c in mine))
 
+    @property
+    def in_steam(self):
+        """True if it's in a Steam library (steamapps/common/...), whose owner looks after its updates."""
+        common = os.path.dirname(self.dir)
+        return [os.path.basename(p).lower() for p in (os.path.dirname(common), common)] == ["steamapps", "common"]
+
     def installed_build(self):
-        path = os.path.join(self.dir, "steamapps", f"appmanifest_{self.d.get('steam_app_id')}.acf")
+        place = os.path.dirname(os.path.dirname(self.dir)) if self.in_steam else os.path.join(self.dir, "steamapps")
+        path = os.path.join(place, f"appmanifest_{self.d.get('steam_app_id')}.acf")
         try:
             with open(path, encoding="utf-8", errors="replace") as f:
                 found = dict(re.findall(r'"(buildid|LastUpdated|BetaKey)"\s+"([^"]*)"', f.read()))
@@ -238,6 +289,8 @@ class Server:
     def start(self):
         if self.process():
             raise ServerError(f"{self.name} is already running.")
+        if self.d.get("needs_script") and not self.script:
+            raise ServerError(f"{self.name} needs a start script. Choose one under App settings on the Overview tab.")
         needed = self.d.get("needs_config") and self.config(self.d["needs_config"])
         if needed and not all(os.path.isfile(p) for p in needed.files()):
             raise ServerError(f"{self.name} isn't set up yet. Check the {needed.title} tab and click Save, then start it.")
@@ -337,20 +390,23 @@ class Server:
             raise ServerError("Settings can only be saved while the server is stopped.")
         return config.save(path, changes)
 
-    def update(self, exe, validate, report, branch=None):
+    def update(self, exe, validate, report, branch=None, progress=None):
         if self.process():
             raise ServerError("Stop the server before updating.")
         app = str(self.d["steam_app_id"])
         args = ["+force_install_dir", self.dir, "+login", "anonymous", "+app_update", app]
         args += ["-beta", branch] if branch else []
         args += (["validate"] if validate else []) + ["+quit"]
-        done = []
+        for _ in range(2):
+            lines = []
 
-        def watch(line):
-            done.append(f"Success! App '{app}'" in line)
-            report(line)
-        steamcmd.run(exe, args, watch)
-        if not any(done):
+            def watch(line):
+                lines.append(line)
+                report(line)
+            steamcmd.run(exe, args, watch, progress)
+            if not any("(Missing configuration)" in line for line in lines):
+                break  # a freshly installed SteamCMD often fails that way the first time
+        if not any(f"Success! App '{app}'" in line for line in lines):
             raise ServerError("SteamCMD didn't report success. The output on the Update tab has the details.")
 
 
@@ -367,12 +423,43 @@ def send_ctrl_c(pid):
     return 0
 
 
-def load_servers():
-    servers, errors = [], []
+def load_games():
+    """({game id: definition}, [errors])."""
+    games, errors = {}, []
     for path in sorted(glob.glob(os.path.join(BASE, "definitions", "*.json"))):
         try:
             with open(path, encoding="utf-8") as f:
-                servers.append(Server(json.load(f)))
+                game = json.load(f)
+            games[game["id"]] = game
         except Exception as e:
             errors.append(f"{os.path.basename(path)}: {type(e).__name__}: {e}")
+    return games, errors
+
+
+def make_server(game, entry):
+    """A server from its game's definition and this PC's details about it (an entry in settings.json)."""
+    d = {**game, "game": game["id"], "id": entry["id"], "name": entry.get("name") or game["name"],
+         "install_dir": entry["install_dir"], "start_script": entry.get("start_script") or ""}
+    if entry.get("data_dir"):
+        d["data_dir"] = entry["data_dir"]
+    if entry.get("use_script") and d["start_script"]:
+        d["needs_script"] = True
+    if entry["id"] != game["id"]:  # a second server for a game can't share the first one's service
+        d["service"] = {**game.get("service", {}), "name": re.sub(r"[\\/]", "-", d["name"])}
+    return Server(d)
+
+
+def load_servers(games):
+    servers, errors = [], []
+    try:
+        entries = settings.servers()
+    except (OSError, settings.SettingsError) as e:
+        return [], [str(e)]
+    for e in entries:
+        try:
+            if e["game"] not in games:
+                raise ServerError(f"there's no definition for \"{e['game']}\"")
+            servers.append(make_server(games[e["game"]], e))
+        except Exception as x:
+            errors.append(f"{e.get('name') or e.get('id') or 'A server'}: {x if isinstance(x, ServerError) else repr(x)}")
     return servers, errors

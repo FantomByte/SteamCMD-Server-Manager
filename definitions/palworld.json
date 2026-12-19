@@ -1,12 +1,16 @@
 {
   "id": "palworld",
   "name": "Palworld",
-  "install_dir": "D:\\Palworld",
+  "size_gb": 6,
   "executable": "Pal\\Binaries\\Win64\\PalServer-Win64-Shipping-Cmd.exe",
   "launcher": "PalServer.exe",
   "arguments": [],
-  "start_script": "Palworld Server Start.bat",
-  "edit_script": "Palworld Server Start.bat",
+  "edit_script": "{$start_script}",
+  "setup": {
+    "files": [{"file": "Pal\\Saved\\Config\\WindowsServer\\PalWorldSettings.ini", "copy": "DefaultPalWorldSettings.ini"}],
+    "values": {"settings": {"ServerName": "{name}"}}
+  },
+  "after_install": "It has no password yet, so set one on the Settings tab if you want it. For players outside your network, forward port 8211 (UDP) on your router.",
   "steam_app_id": 2394010,
   "player_api": "palworld",
   "stop_timeout": 30,

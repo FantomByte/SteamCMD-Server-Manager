@@ -436,10 +436,12 @@ class Palworld(unittest.TestCase):
 
 class Definitions(unittest.TestCase):
     def test_all_load(self):
-        loaded, errors = servers.load_servers()
+        loaded, errors = servers.load_games()
         self.assertEqual(errors, [])
+        for game in loaded.values():
+            servers.make_server(game, {"id": game["id"], "install_dir": "X:\\nowhere"})
         self.assertTrue({"windrose", "satisfactory", "palworld", "7_days_to_die", "core_keeper",
-                         "space_engineers", "starrupture", "valheim", "v_rising", "terraria"} <= {s.id for s in loaded})
+                         "space_engineers", "starrupture", "valheim", "v_rising", "terraria"} <= set(loaded))
 
 
 class Services(unittest.TestCase):

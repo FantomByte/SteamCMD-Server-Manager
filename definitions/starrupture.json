@@ -1,11 +1,17 @@
 {
   "id": "starrupture",
   "name": "StarRupture",
-  "install_dir": "D:\\StarRupture",
+  "size_gb": 19,
   "executable": "StarRupture\\Binaries\\Win64\\StarRuptureServerEOS-Win64-Shipping.exe",
-  "start_script": "StarRuptureServerStart.bat",
+  "start_script": "StartServer.bat",
   "needs_script": true,
-  "edit_script": "StarRuptureServerStart.bat",
+  "edit_script": "{$start_script}",
+  "script_program": "StarRuptureServerEOS.exe",
+  "setup": {
+    "files": [{"file": "{script}.bat", "lines": [
+      "@echo off", "cd /d \"%~dp0\"", "StarRuptureServerEOS.exe -Log -Port=7777 -QueryPort=27015 -ServerName=\"{name}\""]}]
+  },
+  "after_install": "Start it, then create the world in the game under Manage Server. After that, save the World tab once so the server loads that world by itself. For players outside your network, forward port 7777 (TCP and UDP) and 27015 (UDP) on your router.",
   "steam_app_id": 3809400,
   "stop_timeout": 60,
   "service": {"name": "StarRupture", "description": "StarRupture dedicated server"},
@@ -39,10 +45,10 @@
       "id": "options",
       "title": "Settings",
       "format": "batch_options",
-      "path": "StarRuptureServerStart.bat",
+      "path": "{$start_script}",
       "program": "StarRuptureServerEOS",
       "separator": "=",
-      "intro": "These are the options in your start script, StarRuptureServerStart.bat. Ones that aren't in it yet show the game's default, and are only added if you change them.",
+      "intro": "These are the options in your start script, {$start_script}. Ones that aren't in it yet show the game's default, and are only added if you change them.",
       "hidden": [["log"]],
       "sections": [
         {

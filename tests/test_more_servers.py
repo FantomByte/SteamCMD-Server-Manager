@@ -17,14 +17,14 @@ from manager import configs, servers, services  # noqa: E402
 
 
 class Case(unittest.TestCase):
-    name = None
+    name = script = None
 
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir, True)
         with open(os.path.join(BASE, "definitions", self.name + ".json"), encoding="utf-8") as f:
             d = json.load(f)
-        d["install_dir"] = self.dir
+        d.update(install_dir=self.dir, start_script=self.script or d.get("start_script"))
         self.server = servers.Server(d)
         for c in self.server.configs:
             c.backup_root = os.path.join(self.dir, "backups")
@@ -96,9 +96,9 @@ class StarRupture(Case):
 
     def test_options_over_several_lines(self):
         text = 'cd C:\\x\r\nStarRuptureServerEOS.exe ^\r\n -Log ^\r\n -Port=7777 ^\r\n -ServerName="One"'
-        self.put("StarRuptureServerStart.bat", text)
+        self.put("StartServer.bat", text)
         self.save("options", Port=7780, QueryPort=27016, ServerName="Two 2")
-        self.assertEqual(self.get("StarRuptureServerStart.bat"),
+        self.assertEqual(self.get("StartServer.bat"),
                          text.replace("7777", "7780").replace('"One"', '"Two 2" -QueryPort=27016'))
 
     def test_world_file_is_created_for_the_newest_world(self):

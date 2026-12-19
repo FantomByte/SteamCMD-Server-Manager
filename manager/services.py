@@ -13,6 +13,8 @@ from ctypes import wintypes
 
 import psutil
 
+from . import settings
+
 NO_WINDOW = 0x08000000
 ROOT = r"SYSTEM\CurrentControlSet\Services"
 START_LABELS = {"auto": "Automatic", "delayed-auto": "Automatic (delayed)",
@@ -107,7 +109,8 @@ def find_nssm():
     for s in list_services():
         if os.path.isfile(s["nssm"]):
             return s["nssm"]
-    return shutil.which("nssm")
+    chosen = settings.get("nssm")
+    return chosen if chosen and os.path.isfile(chosen) else shutil.which("nssm")
 
 
 class _KeyEvent(ctypes.Structure):

@@ -1,16 +1,28 @@
 {
   "id": "v_rising",
   "name": "V Rising",
-  "install_dir": "D:\\V-Rising",
+  "size_gb": 2,
   "executable": "VRisingServer.exe",
-  "start_script": "V-Rising_ServerStart.bat",
+  "start_script": "StartServer.bat",
   "needs_script": true,
-  "edit_script": "V-Rising_ServerStart.bat",
+  "edit_script": "{$start_script}",
+  "stock_scripts": ["start_server_example.bat"],
+  "from_script": {
+    "data": {"option": "-persistentDataPath", "default": "save-data",
+             "absent": "%USERPROFILE%\\AppData\\LocalLow\\Stunlock Studios\\VRisingServer"},
+    "log_file": {"option": "-logFile", "default": "logs\\VRisingServer.log", "absent": "logs\\VRisingServer.log"}
+  },
+  "setup": {
+    "files": [{"file": "{script}.bat", "lines": [
+      "@echo off", "cd /d \"%~dp0\"", "set SteamAppId=1604030",
+      "VRisingServer.exe -persistentDataPath .\\save-data -serverName \"{name}\" -saveName \"world1\" -logFile \".\\logs\\VRisingServer.log\""]}]
+  },
+  "after_install": "It has no password yet. Set one on the Server settings tab. For players outside your network, forward ports 9876 and 9877 (UDP) on your router.",
   "steam_app_id": 1829350,
   "stop_timeout": 90,
   "service": {"name": "vrising", "description": "V Rising dedicated server"},
   "log": {
-    "path": "logs\\VRisingServer.log",
+    "path": "{$log_file}",
     "important": "Server Setup Complete|Boot Time|connected as ID|disconnected\\. approvedUserIndex|connection was denied|SaveOnExit|Loading save at|overridden by|[Ee]xception|^Error",
     "ready": "^Server Setup Complete",
     "joined": "User '(?P<id>.+?)' '.*?', approvedUserIndex: -?\\d+, Character: '(?P<name>.*?)' connected as ID",
@@ -34,9 +46,9 @@
       "id": "options",
       "title": "Name and world",
       "format": "batch_options",
-      "path": "V-Rising_ServerStart.bat",
+      "path": "{$start_script}",
       "program": "VRisingServer",
-      "intro": "These two are set in your start script, V-Rising_ServerStart.bat, which overrules the settings files.",
+      "intro": "These two are set in your start script, {$start_script}, which overrules the settings files.",
       "hidden": [["persistentDataPath"], ["logFile"]],
       "sections": [
         {
@@ -51,10 +63,10 @@
     {
       "id": "host",
       "title": "Server settings",
-      "path": "save-data\\Settings\\ServerHostSettings.json",
+      "path": "{$data}\\Settings\\ServerHostSettings.json",
       "defaults_from": "VRisingServer_Data\\StreamingAssets\\Settings\\ServerHostSettings.json",
       "create": {},
-      "intro": "Your changes go in save-data\\Settings, which updates leave alone. Everything else follows the game's defaults.",
+      "intro": "Your changes go in {$data}\\Settings, which updates leave alone. Everything else follows the game's defaults.",
       "hidden": [["Name"], ["SaveName"]],
       "notices": [
         {"key": "Password", "missing": "", "pattern": "^$", "text": "V Rising has no password, so anyone who finds the server can join. Set one on the Server settings tab."}
@@ -111,10 +123,10 @@
     {
       "id": "game",
       "title": "Game rules",
-      "path": "save-data\\Settings\\ServerGameSettings.json",
+      "path": "{$data}\\Settings\\ServerGameSettings.json",
       "defaults_from": "VRisingServer_Data\\StreamingAssets\\Settings\\ServerGameSettings.json",
       "create": {},
-      "intro": "Your changes go in save-data\\Settings, which updates leave alone. Everything else follows the game's defaults. Back up the world before big changes.",
+      "intro": "Your changes go in {$data}\\Settings, which updates leave alone. Everything else follows the game's defaults. Back up the world before big changes.",
       "sections": [
         {
           "title": "Mode",
