@@ -6,6 +6,12 @@ them through [NSSM](https://nssm.cc). It supports Windrose, Satisfactory, Palwor
 Space Engineers, StarRupture, Valheim, V Rising and Terraria so far. Any other
 dedicated server on Steam can be added by its App ID, with fewer features.
 
+![A Valheim server's overview, with its players and buttons to start, stop and restart it](docs/overview.png)
+
+Settings are edited as forms instead of in config files:
+
+![The settings of a Valheim server](docs/settings.png)
+
 ## Setup
 
 Download `SteamCMD-Server-Manager.exe` from the
@@ -25,6 +31,8 @@ NSSM is only needed for running servers as services. Get it from [nssm.cc](https
 if it can't find it.
 
 ## Adding servers
+
+![The page for adding a server you have, or installing a new one](docs/add.png)
 
 **A server you already have:** click **Find servers on this PC**, or choose its folder. The app looks in the first few
 folder levels of each drive and in your Steam libraries. Then choose the script you start it with. Adding a server
@@ -62,6 +70,8 @@ their worlds in it.
 
 ## Mods
 
+![The Mods tab of a Valheim server, with one mod update available](docs/mods.png)
+
 The **Mods** tab lists a server's mods. It also installs, updates and turns off the tool that loads them:
 
 | Game | Tool | Mods the app can add and update |
@@ -86,6 +96,8 @@ mods until their makers update them.
 TShock needs the .NET Runtime it was made for, and the app says which one if it's missing.
 
 ## Uptime Kuma
+
+![The Uptime Kuma page, with an address to monitor for each server](docs/uptime-kuma.png)
 
 The **Uptime Kuma** page turns on a small status page with an address for each server. Add one to Uptime Kuma as an **HTTP(s)**
 monitor: it answers 200 while the server is running or starting, and 503 when it isn't, also if you stopped it yourself. Allow a

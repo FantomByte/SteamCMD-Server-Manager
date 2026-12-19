@@ -405,7 +405,7 @@ class ServerPage(W.QWidget):
         self.show_art()
         names = W.QVBoxLayout()
         names.addWidget(W.QLabel(server.name, objectName="title"))
-        self.status = W.QLabel("Checking…", objectName="muted")
+        self.status = W.QLabel("Checking…", objectName="muted", wordWrap=True)
         names.addWidget(self.status)
         head.addLayout(names, 1)
         self.start_b = W.QPushButton("Start", objectName="primary", clicked=self.start)
