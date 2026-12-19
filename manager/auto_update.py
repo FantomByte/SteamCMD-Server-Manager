@@ -1,0 +1,210 @@
+"""Updating game servers: what's out of date, updating several in a row, and doing it on a schedule.
+
+The schedule is a Windows scheduled task that starts this app with --scheduled-update, so it works while the app is
+closed. It has to run as administrator, because servers that are services can't be stopped without that."""
+import csv
+import datetime
+import os
+import subprocess
+import sys
+import time
+from xml.sax.saxutils import escape
+
+from . import paths, services, settings, steamcmd
+from .servers import ServerError, load_games, load_servers
+
+HISTORY = os.path.join(paths.DATA, "update-history.txt")
+KEEP_LINES = 500
+DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+PLAYER_WAIT, STEAM_WAIT, RETRY = 2 * 60 * 60, 30 * 60, 5 * 60  # seconds
+DEFAULT = {"on": False, "day": None, "time": "05:00", "wait": True, "servers": []}
+
+
+# ---- what's out of date ----
+def can_check(server):
+    return bool(server.d.get("steam_app_id"))
+
+
+def latest(servers):
+    """{server id: build} for the version each server is on. A version Steam doesn't list is left out."""
+    installed = {s.id: s.installed_build() for s in servers if can_check(s)}
+    wanted = [s for s in servers if installed.get(s.id)]
+    if not wanted:
+        return {}
+    found = steamcmd.latest_builds(steamcmd.find(), sorted({int(s.d["steam_app_id"]) for s in wanted}))
+    out = {s.id: found.get(int(s.d["steam_app_id"]), {}).get(installed[s.id]["branch"]) for s in wanted}
+    return {k: v for k, v in out.items() if v}
+
+
+def is_old(server, newest):
+    """Whether Steam has another build than the installed one."""
+    have = server.installed_build()
+    return bool(newest and have and have["build"] != newest)
+
+
+def update(server, newest, report):
+    """Updates a server to the newest build of the version it's on, restarting it if it was running."""
+    have = server.installed_build()
+    branch = have["branch"] if server.d.get("branches") or have["branch"] != "public" else None
+    server.update_and_restart(steamcmd.find(), False, report, branch, newest)
+
+
+def update_all(servers, newest, report):
+    """Updates one after the other. One that fails doesn't stop the rest."""
+    failed = []
+    for s in servers:
+        report(f"---- {s.name} ----")
+        try:
+            update(s, newest[s.id], report)
+            record(f"{s.name}: updated to build {s.installed_build()['build']}")
+        except Exception as e:
+            record(f"{s.name}: not updated. {e}")
+            failed.append(f"{s.name}: {e}")
+    if failed:
+        raise ServerError("\n\n".join(failed))
+
+
+# ---- history ----
+def history():
+    try:
+        with open(HISTORY, encoding="utf-8") as f:
+            return f.read().splitlines()
+    except OSError:
+        return []
+
+
+def record(text):
+    lines = history()[-KEEP_LINES + 1:] + [f"{datetime.datetime.now():%Y-%m-%d %H:%M}  " + " ".join(text.split())]
+    try:
+        with open(HISTORY, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+    except OSError:
+        pass
+
+
+# ---- schedule ----
+def schedule():
+    saved = settings.get("schedule")
+    return {**DEFAULT, **(saved if isinstance(saved, dict) else {})}
+
+
+def task_name():
+    return f"{paths.NAME} - {os.environ.get('USERNAME', 'user')}" + ("" if paths.FROZEN else " (from source)")
+
+
+def _my_sid():
+    out = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, stdin=subprocess.DEVNULL,
+                         creationflags=subprocess.CREATE_NO_WINDOW).stdout.decode("oem", "replace")
+    return next(csv.reader([out.strip()]))[1]
+
+
+def task_xml(plan, sid):
+    """The task. It only runs while this person is signed in, as servers with a window can't work otherwise."""
+    days = DAYS if plan["day"] is None else [DAYS[plan["day"]]]
+    start = f"{datetime.date.today():%Y-%m-%d}T{plan['time']}:00"
+    return f"""<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>Updates the game servers chosen in {paths.NAME}.</Description></RegistrationInfo>
+  <Triggers><CalendarTrigger><StartBoundary>{start}</StartBoundary><Enabled>true</Enabled>
+    <ScheduleByWeek><DaysOfWeek>{"".join(f"<{d} />" for d in days)}</DaysOfWeek><WeeksInterval>1</WeeksInterval></ScheduleByWeek>
+  </CalendarTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>{escape(sid)}</UserId><LogonType>InteractiveToken</LogonType>
+    <RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <StartWhenAvailable>false</StartWhenAvailable><ExecutionTimeLimit>PT12H</ExecutionTimeLimit></Settings>
+  <Actions Context="Author"><Exec><Command>{escape(sys.executable)}</Command>
+    <Arguments>{escape(subprocess.list2cmdline(paths.arguments("--scheduled-update")))}</Arguments></Exec></Actions>
+</Task>
+"""
+
+
+def needs_task_change(plan):
+    """Whether Windows has to be told. Which servers are included is only read when the task runs."""
+    old = schedule()
+    if not plan["on"]:
+        return old["on"]
+    return not old["on"] or moved() or any(old[k] != plan[k] for k in ("day", "time"))
+
+
+def moved():
+    """True if the task would start the app from where it no longer is."""
+    old = schedule()
+    return bool(old["on"]) and os.path.normcase(old.get("program") or "") != os.path.normcase(sys.executable)
+
+
+def save_schedule(plan):
+    """Call from a worker thread: it may wait for Windows' permission prompt."""
+    plan = {**plan, "program": sys.executable}
+    settings.load()  # fail before changing anything
+    if needs_task_change(plan):
+        services.change([{"op": "schedule", "name": task_name(), "xml": task_xml(plan, _my_sid())} if plan["on"]
+                         else {"op": "unschedule", "name": task_name()}])
+    settings.put("schedule", plan)
+
+
+def _patiently(work, seconds):
+    """SteamCMD can only run once at a time, so wait for another one to finish."""
+    end = time.time() + seconds
+    while True:
+        try:
+            return work()
+        except steamcmd.Busy:
+            if time.time() >= end:
+                raise
+            time.sleep(30)
+
+
+def _update_unattended(server, newest):
+    active = server.find_service(services.list_services())
+    if active and active["status"] != "stopped" and not services.is_admin():
+        raise ServerError("It runs as a service, and this account isn't allowed to stop it.")
+    before = server.installed_build()["build"]
+    _patiently(lambda: update(server, newest, lambda _: None), STEAM_WAIT)
+    return before
+
+
+def run_scheduled():
+    """What the scheduled task does. There's no window, so everything goes in the history."""
+    plan = schedule()
+    if not plan["on"]:
+        return 0
+    try:
+        servers, errors = load_servers(load_games()[0])
+        for e in errors:
+            record(e)
+        waiting = [s for s in servers if s.id in plan["servers"] and can_check(s) and not s.in_steam]
+        newest = _patiently(lambda: latest(waiting), STEAM_WAIT)
+    except Exception as e:
+        record(f"Couldn't check for updates. {e}")
+        return 1
+    for s in waiting:
+        if s.id not in newest:
+            record(f"{s.name}: couldn't tell which build is the latest.")
+    waiting = [s for s in waiting if is_old(s, newest.get(s.id))]
+    if not waiting:
+        record("Checked for updates. Nothing new.")
+    end, told, failed = time.time() + PLAYER_WAIT, set(), False
+    while waiting:
+        later = []
+        for s in waiting:
+            try:
+                online = s.online() if plan["wait"] else 0
+                if online and time.time() < end:
+                    later.append(s)
+                    if s.id not in told:
+                        told.add(s.id)
+                        record(f"{s.name}: an update is ready. Waiting, because {online} online.")
+                    continue
+                if online:
+                    record(f"{s.name}: not updated, because people were still playing. It's tried again next time.")
+                    continue
+                before = _update_unattended(s, newest[s.id])
+                record(f"{s.name}: updated from build {before} to {s.installed_build()['build']}.")
+            except Exception as e:
+                failed = True
+                record(f"{s.name}: not updated. {e}")
+        waiting = later
+        if waiting:
+            time.sleep(min(RETRY, max(1, end - time.time())))
+    return 1 if failed else 0

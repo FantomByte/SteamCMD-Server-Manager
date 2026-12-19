@@ -17,9 +17,14 @@ DOWNLOAD = "https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip"
 VERSIONS = "https://client-update.steamstatic.com/steam_cmd_"  # + win32 or win64
 MAX_DOWNLOAD = 50 * 2 ** 20
 _running = None  # the SteamCMD this app started
+_lock = threading.RLock()  # held while this app uses SteamCMD, so a quick check and an update take turns
 
 
 class SteamCmdError(Exception):
+    pass
+
+
+class Busy(SteamCmdError):
     pass
 
 
@@ -79,13 +84,19 @@ def latest_version(platform="win64"):
 
 
 def check_free():
-    if any((p.info["name"] or "").lower() == "steamcmd.exe" for p in psutil.process_iter(["name"])):
-        raise SteamCmdError("SteamCMD is already running. Wait for it to finish, then try again.")
+    with _lock:
+        if any((p.info["name"] or "").lower() == "steamcmd.exe" for p in psutil.process_iter(["name"])):
+            raise Busy("SteamCMD is already running. Wait for it to finish, then try again.")
 
 
 def run(exe, args, report, progress=None):
     """Runs SteamCMD to the end, reporting each line it prints. It holds most of them back until it's done, so progress
     is told every few seconds how many bytes it has written."""
+    with _lock:
+        return _run(exe, args, report, progress)
+
+
+def _run(exe, args, report, progress):
     global _running
     check_free()
     _running = p = subprocess.Popen([exe] + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
@@ -108,6 +119,53 @@ def run(exe, args, report, progress=None):
     done.set()
     _running = None
     return p.wait()
+
+
+def _read_vdf(text):
+    """Valve's text format as nested dicts."""
+    top = {}
+    stack, key = [top], None
+    for m in re.finditer(r'"((?:\\.|[^"\\])*)"|([{}])', text):
+        word, brace = m.groups()
+        if brace == "{":
+            stack.append(stack[-1].setdefault(key, {}) if key is not None else {})
+            key = None
+        elif brace:
+            if len(stack) == 1:
+                break
+            stack.pop()
+            key = None
+            if len(stack) == 1:
+                break
+        elif key is None:
+            key = word
+        else:
+            stack[-1][key] = word
+            key = None
+    return top
+
+
+def latest_builds(exe, apps):
+    """{app id: {branch: build}}, as Steam has them now. Nothing is installed or changed."""
+    if not os.path.isfile(exe):
+        raise SteamCmdError(f"There's no SteamCMD at {exe}. Install it, or choose where it is, on the SteamCMD page.")
+    args = ["+login", "anonymous", "+app_info_update", "1"]
+    for app in apps:
+        args += ["+app_info_print", str(app)]
+    out = {}
+    for _ in range(2):  # a freshly installed SteamCMD can come back empty the first time
+        lines = []
+        run(exe, args + ["+quit"], lines.append)
+        for part in re.split(r"(?m)^AppID : (?=\d+)", "\n".join(lines))[1:]:
+            app, _, rest = part.partition(",")
+            tree = _read_vdf(rest[rest.find("\n"):]).get(app, {})
+            branches = tree.get("depots", {}).get("branches", {}) if isinstance(tree.get("depots", {}), dict) else {}
+            found = {name: b["buildid"] for name, b in branches.items() if isinstance(b, dict) and b.get("buildid")}
+            if found:
+                out[int(app)] = found
+        if out:
+            return out
+    raise SteamCmdError("Steam didn't say which builds are the latest. Try again later.")
 
 
 def cancel():

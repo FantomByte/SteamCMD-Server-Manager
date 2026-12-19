@@ -614,7 +614,8 @@ def _typed(field, value):
             return int(value) if field["type"] == "int" else float(value)
         except ValueError:
             raise ConfigError(f"{field['label']} is \"{value}\" in the file, which isn't a number.")
-    return value
+    # Some options can be written as a word or a number.
+    return next((v for word, v in field.get("names", {}).items() if word.lower() == value.lower()), value)
 
 
 def atomic_write(path, content):

@@ -10,6 +10,10 @@ if __name__ == "__main__":
     elif sys.argv[1:2] == ["--type"]:
         from manager.services import type_in_console
         sys.exit(type_in_console(int(sys.argv[2]), sys.argv[3]))
+    elif sys.argv[1:2] == ["--scheduled-update"]:
+        from manager import auto_update, paths
+        paths.leave_children_alone()
+        sys.exit(auto_update.run_scheduled())
     elif sys.argv[1:2] == ["--self-test"]:
         from manager.ui import self_test
         sys.exit(self_test(sys.argv[2]))

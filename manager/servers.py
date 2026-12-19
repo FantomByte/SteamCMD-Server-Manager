@@ -112,7 +112,7 @@ class LogFollower:
         for label, pattern in self.fact_res:
             m = pattern.search(line)
             if m:
-                self.facts[label] = m.group(1)
+                self.facts[label] = ":".join(g for g in m.groups() if g)
         for pattern, replacement in self.tidy:
             line = pattern.sub(replacement, line)
         line = line.rstrip()
@@ -286,9 +286,18 @@ class Server:
     def arguments(self):
         return [a.replace("{install_dir}", self.dir) for a in self.d.get("arguments", [])]
 
+    def missing_script(self):
+        """Says what to do if the start script is gone, for example after a clean install of the game."""
+        if self.script and not os.path.isfile(self.script):
+            return (f"The start script {os.path.basename(self.script)} isn't in the server's folder any more. Put it back, "
+                    "or click App settings and choose or create another one.")
+        return ""
+
     def start(self):
         if self.process():
             raise ServerError(f"{self.name} is already running.")
+        if self.missing_script():
+            raise ServerError(self.missing_script())
         if self.d.get("needs_script") and not self.script:
             raise ServerError(f"{self.name} needs a start script. Choose one under App settings on the Overview tab.")
         needed = self.d.get("needs_config") and self.config(self.d["needs_config"])
@@ -390,6 +399,46 @@ class Server:
             raise ServerError("Settings can only be saved while the server is stopped.")
         return config.save(path, changes)
 
+    def online(self):
+        """How many are playing, or None if this server can't say."""
+        snap = self.snapshot(services.list_services())
+        if not snap["running"]:
+            return 0
+        if self.d.get("count_players") or self.api:
+            return snap.get("online")
+        if self.player_api:
+            return None if snap["players_unknown"] else len(snap["players"])
+        return len(snap["players"]) if self.log and (self.log.player_re or self.log.left_re) else None
+
+    def update_and_restart(self, exe, validate, report, branch=None, expected=None):
+        """Stops the server if it's running, and starts it again afterwards even if the update fails. If it doesn't end up
+        at the expected build, it's tried once more with a check of all files, which gets past most problems."""
+        steamcmd.check_free()  # before stopping anything
+        was_running = bool(self.process())
+        if was_running:
+            report("Stopping the server…")
+            self.stop()
+        def arrived():
+            have = self.installed_build()
+            return not expected or bool(have) and have["build"] == expected
+        try:
+            try:
+                self.update(exe, validate, report, branch)
+                again = not arrived()
+            except ServerError:
+                again = True
+                if validate:
+                    raise
+            if again and not validate:
+                report("That didn't work. Trying once more, checking all files…")
+                self.update(exe, True, report, branch)
+            if not arrived():
+                raise ServerError("SteamCMD finished, but the server is still on the old build.")
+        finally:
+            if was_running and os.path.isfile(self.exe):
+                report("Starting the server…")
+                self.start()
+
     def update(self, exe, validate, report, branch=None, progress=None):
         if self.process():
             raise ServerError("Stop the server before updating.")
@@ -407,7 +456,8 @@ class Server:
             if not any("(Missing configuration)" in line for line in lines):
                 break  # a freshly installed SteamCMD often fails that way the first time
         if not any(f"Success! App '{app}'" in line for line in lines):
-            raise ServerError("SteamCMD didn't report success. The output on the Update tab has the details.")
+            said = next((line.strip() for line in reversed(lines) if line.strip().upper().startswith("ERROR")), "")
+            raise ServerError(f"SteamCMD didn't report success. {said or 'Its output has the details.'}")
 
 
 def send_ctrl_c(pid):

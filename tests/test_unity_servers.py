@@ -225,6 +225,38 @@ class CoreKeeper(unittest.TestCase):
             self.assertTrue(server.log.ready)
             self.assertEqual(server.log.facts, {"Version at last start": version, "Game ID": code})
 
+    def test_log_with_a_port(self):
+        with open(os.path.join(self.dir, "CoreKeeperServerLog.txt"), "w") as f:
+            f.write("CommandLineArgs.args[10]: -password\nCommandLineArgs.args[11]: my; pass\n"
+                    "203.0.113.7;21200;AbC1dEf;my; pass\n"
+                    "Started session with info: 203.0.113.7;21200;AbC1dEf;my; pass\n")
+        log = self.server.log
+        log.poll()
+        self.assertTrue(log.ready)
+        self.assertEqual(log.facts, {"Game ID": "AbC1dEf", "Address to join": "203.0.113.7:21200"})
+        self.assertNotIn("my; pass", "\n".join([*log.lines, *log.key_lines]))
+
+    def test_new_options(self):
+        self.put(self.FILE.replace("-port 21200", "-worldmode hard")
+                 .replace(") + $args", ", '-season LunarNewYear', '-guestmode true', '-worldseed \"Nice World\"') + $args"))
+        v, extra = self.config.load(self.path)
+        self.assertEqual((v["worldmode"], v["season"], v["guestmode"], v["worldseed"], extra),
+                         ("1", "7", True, "Nice World", []))
+        got = self.save(guestmode=False, worldseed="", worldmode="4", activatecontent="GuaranteedOases,BiomeStatues")
+        self.assertIn("'-worldmode 4'", got)
+        self.assertIn("'-season LunarNewYear'", got)
+        self.assertIn("-activatecontent GuaranteedOases,BiomeStatues", got)
+        self.assertNotIn("worldseed", got)
+
+    def test_missing_start_script(self):
+        self.assertIn("LaunchActual.bat isn't in", self.server.missing_script())
+        with mock.patch.object(self.server, "process", return_value=None), \
+                mock.patch.object(servers.subprocess, "Popen") as started, self.assertRaises(servers.ServerError):
+            self.server.start()
+        started.assert_not_called()
+        open(os.path.join(self.dir, "LaunchActual.bat"), "w").close()
+        self.assertEqual(self.server.missing_script(), "")
+
 
 class NeedsEnabling(unittest.TestCase):
     def test_disabled_dependency_is_enabled_too(self):
@@ -257,6 +289,7 @@ class Closing(unittest.TestCase):
         self.assertTrue(os.path.exists(flag))
 
     def test_start_goes_through_the_script(self):
+        open(os.path.join(self.dir, "LaunchActual.bat"), "w").close()
         started = mock.Mock()
         with mock.patch.object(servers.services, "list_services", return_value=[]), \
                 mock.patch.object(servers.services, "is_admin", return_value=False), \

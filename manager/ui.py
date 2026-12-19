@@ -11,13 +11,14 @@ import winreg
 
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 
-from . import __version__, configs, paths, services, settings, steamcmd
+from . import __version__, auto_update, configs, paths, services, settings, steamcmd
 from .add_page import AddPage, ServerDialog, pick_nssm
 from .api_page import ApiPage
 from .config_form import ConfigForm
 from .servers import BASE, load_games, load_servers, make_server
 from .steamcmd_page import SteamCmdPage
 from .update_dialog import UpdateButton
+from .updates_page import UpdatesPage
 
 LIGHT = dict(bg="#f4f5f6", panel="#ffffff", text="#1c2226", muted="#5c6870", line="#d5dade", accent="#1f6f78",
              accent_text="#ffffff", select="#dcebed", warn_bg="#fdf0d5", warn_text="#6b4700")
@@ -504,12 +505,12 @@ class ServerPage(W.QWidget):
                 except (configs.ConfigError, OSError) as e:
                     alerts.append(str(e))
         for item, label, value, copy in self.facts:
-            if item.get("from_log"):
-                value.setText(self.server.log.facts.get(item["label"], "Unknown until the server has run"))
-                continue
-            v = loaded.get(item["config"], {})
+            v = loaded.get(item.get("config"), {})
             try:
-                text = item["template"].format(**v) if v else "Not created yet"
+                if item.get("from_log"):
+                    text = self.server.log.facts.get(item["label"], "Unknown until the server has run")
+                else:
+                    text = item["template"].format(**v) if v else "Not created yet"
             except KeyError:
                 text = "Not set"
             show = not item.get("when") or bool(v.get(item["when"]))
@@ -519,6 +520,8 @@ class ServerPage(W.QWidget):
                     w.setVisible(show)
         if not self.snap["installed"]:
             alerts.insert(0, f"The server program wasn't found at {self.server.exe}")
+        elif self.server.missing_script():
+            alerts.insert(0, self.server.missing_script())
         self.alert.setText("\n".join(alerts))
         self.alert.setVisible(bool(alerts))
         names = self.snap["players" if self.tracks_players else "joined"]
@@ -706,6 +709,7 @@ class ServerPage(W.QWidget):
         return page
 
     def update_server(self):
+        """Looks for a new build first, then asks."""
         exe = steamcmd.find()
         if not os.path.isfile(exe):
             return W.QMessageBox.warning(self, "SteamCMD not found", f"There's no file at {exe}. Install it, or "
@@ -716,44 +720,70 @@ class ServerPage(W.QWidget):
             return
         branch = self.branch.currentData() if self.branch else None
         now = self.snap["build"] and self.snap["build"]["branch"]
-        if branch and now and branch != now and not self.win.ask(
-                f"Switch to {self.branch.currentText()}?", "Everyone who plays has to switch their game to the same "
-                "version. Saves from a newer version may not open in an older one, so back up your saves first.",
-                "Switch version"):
+        if branch and now and branch != now:
+            if self.win.ask(f"Switch to {self.branch.currentText()}?", "Everyone who plays has to switch their game to the "
+                            "same version. Saves from a newer version may not open in an older one, so back up your saves "
+                            "first.", "Switch version") and self.may_interrupt():
+                self.run_update(exe, branch)
             return
-        if self.snap["running"] and not self.confirm_interrupt("Update", "It starts again when the update finishes."):
-            return
+        found = {}
+
+        def work(_):
+            try:
+                found.update(auto_update.latest([self.server]))
+            except steamcmd.SteamCmdError as e:
+                found["error"] = str(e)
+        self.win.run_job(f"Checking for {self.server.name} updates", work,
+                         done=lambda: self.offer_update(exe, branch, found))
+
+    def offer_update(self, exe, branch, found):
+        new, have = found.get(self.server.id), self.snap["build"]
+        if new:
+            self.win.updates_page.latest[self.server.id] = new
+            self.win.redraw()
+        if new and have and have["build"] == new:
+            title, text = "It's already up to date", "Update anyway to check its files and repair any that are damaged?"
+            action = "Check the files"
+        elif new:
+            title, action = f"An update is available for {self.server.name}", "Update now"
+            text = (f"Installed: build {have['build']}\nLatest: build {new}\n\nWorlds may not open in an older version "
+                    "afterwards, and players may have to update their game too.")
+        else:
+            title, action = "Update without checking?", "Update"
+            text = found.get("error") or "Steam doesn't say which build is the latest for this server."
+        if self.snap["running"]:
+            text += f"\n\n{self.who_is_on()} It starts again when the update finishes."
+        if self.win.ask(title, text, action):
+            self.run_update(exe, branch)
+
+    def may_interrupt(self):
+        return not self.snap["running"] or self.confirm_interrupt("Update", "It starts again when the update finishes.")
+
+    def run_update(self, exe, branch):
         self.update_out.clear()
         s, validate = self.server, self.validate.isChecked()
 
         def work(report):
-            steamcmd.check_free()  # before stopping anything
-            was_running = bool(s.process())
-            if was_running:
-                report("Stopping the server…")
-                s.stop()
-            s.update(exe, validate, report, branch)
-            if was_running:
-                report("Starting the server…")
-                s.start()
+            s.update_and_restart(exe, validate, report, branch)
         self.win.run_job(f"Updating {s.name}", work, self.update_out.appendPlainText)
 
     # ---- actions ----
-    def confirm_interrupt(self, verb, detail=""):
+    def who_is_on(self):
         names = self.snap["players"]
         if not self.tracks_players:
-            joined = self.snap["joined"]
-            who = ("Anyone still connected will be disconnected. Joined since it started: " + ", ".join(joined) + "."
-                   if joined else "Nobody has joined since it started.")
             online = self.snap.get("online")
             if online is not None:
-                who = (f"{online} player{'s' if online != 1 else ''} will be disconnected." if online
-                       else "Nobody is connected right now.")
-            return self.win.ask(f"{verb} {self.server.name}?", f"{who} {detail}".strip(), verb)
-        who = (f"{len(names)} player{'s' if len(names) > 1 else ''} will be disconnected: {', '.join(names)}."
-               if names else "Anyone connected will be disconnected." if self.snap.get("players_unknown")
-               else "Nobody is connected right now.")
-        return self.win.ask(f"{verb} {self.server.name}?", f"{who} {detail}".strip(), verb)
+                return (f"{online} player{'s' if online != 1 else ''} will be disconnected." if online
+                        else "Nobody is connected right now.")
+            joined = self.snap["joined"]
+            return ("Anyone still connected will be disconnected. Joined since it started: " + ", ".join(joined) + "."
+                    if joined else "Nobody has joined since it started.")
+        return (f"{len(names)} player{'s' if len(names) > 1 else ''} will be disconnected: {', '.join(names)}."
+                if names else "Anyone connected will be disconnected." if self.snap.get("players_unknown")
+                else "Nobody is connected right now.")
+
+    def confirm_interrupt(self, verb, detail=""):
+        return self.win.ask(f"{verb} {self.server.name}?", f"{self.who_is_on()} {detail}".strip(), verb)
 
     def start(self):
         service = self.snap["service"]
@@ -829,7 +859,10 @@ class ServerPage(W.QWidget):
                 self.branch.setCurrentIndex(self.branch.findData(b["branch"]))
                 self.branch_set = True
             branch = f" ({self.branch.itemText(self.branch.findData(b['branch']))})" if self.branch and b else ""
-            self.build.setText(f"Installed build {b['build']}{branch}, updated {when}" if b else "Not installed through SteamCMD")
+            old = auto_update.is_old(self.server, self.win.updates_page.latest.get(self.server.id))
+            self.build.setText((f"Installed build {b['build']}{branch}, updated {when}" if b else
+                                "Not installed through SteamCMD") + ("  ·  Update available" if old else ""))
+            self.tabs.setTabText(self.tabs.count() - 1, "Update available" if old else "Update")
             self.update_b.setEnabled(not self.win.job and not self.win.download)
         self.show_log()
         self.set_buttons()
@@ -877,6 +910,9 @@ class Window(W.QMainWindow):
         self.services_page = ServicesPage(self)
         self.nav.addItem("All services")
         self.stack.addWidget(self.services_page)
+        self.updates_page = UpdatesPage(self)
+        self.nav.addItem("Game updates")
+        self.stack.addWidget(self.updates_page)
         self.steamcmd_page = SteamCmdPage(self)
         self.nav.addItem("SteamCMD")
         self.stack.addWidget(self.steamcmd_page)
@@ -904,10 +940,10 @@ class Window(W.QMainWindow):
             return
         self.close()
 
-    def ask(self, title, text, action):
+    def ask(self, title, text, action, no="Cancel"):
         box = W.QMessageBox(W.QMessageBox.Question, title, f"{title}\n\n{text}", parent=self)
         yes = box.addButton(action, W.QMessageBox.AcceptRole)
-        box.setDefaultButton(box.addButton("Cancel", W.QMessageBox.RejectRole))
+        box.setDefaultButton(box.addButton(no, W.QMessageBox.RejectRole))
         box.exec_()
         return box.clickedButton() is yes
 
@@ -1027,6 +1063,7 @@ class Window(W.QMainWindow):
             self.nav.item(i).setIcon(dot(STATE_COLORS.get(snap["state"], "#d08a1d")))
             self.nav.item(i).setToolTip(snap["state"])
         self.services_page.refresh(self.last["services"])
+        self.updates_page.refresh()
         self.steamcmd_page.refresh()
         self.add_page.refresh()
 
@@ -1068,6 +1105,7 @@ def run():
     app, window = start()
     window.show()
     window.update_button.begin()
+    window.updates_page.begin()
     return app.exec_()
 
 

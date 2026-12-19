@@ -39,6 +39,16 @@ You can add several servers of the same game. Give each its own ports in its set
 **App settings** on a server's Overview tab changes its name, folder or start script. **Remove from app** leaves the
 server and its files alone. The list is kept in `settings.json`.
 
+## Updating games
+
+The **Game updates** page shows each server's installed and latest build. The app checks with Steam when it opens and every
+6 hours, and asks once about each new build. Turn that off on the same page.
+
+To update on a schedule, tick the servers, choose a day and time, and click **Save schedule**. This makes a Windows
+scheduled task, so it works while the app is closed, but only while you're signed in to Windows. The task runs as
+administrator, because services can't be stopped without that. Servers that were running are restarted. What happened is
+listed under **History** and in `update-history.txt`, next to your server list. Worlds aren't backed up first.
+
 ## Good to know
 
 - Closing the app doesn't stop any server.
@@ -52,7 +62,8 @@ server and its files alone. The list is kept in `settings.json`.
 - 7 Days to Die is saved and closed through its telnet console, so leave telnet on. Its settings file is
   the one named in its start script. New servers get `myserverconfig.xml`, because updates overwrite `serverconfig.xml`.
 - Core Keeper's settings are the options in the PowerShell script that its start script runs. Use a copy of the game's
-  own `Launch.ps1`, because updates overwrite that one.
+  own `Launch.ps1`, because updates overwrite that one. If a clean install removed your script, click **App settings** to
+  choose or create another one.
 - Valheim's settings, StarRupture's name and ports, and V Rising's name and world are options in their start scripts.
   Choose the right script under **App settings**.
 - StarRupture only loads its world by itself if `DSSettings.txt` exists. The World tab creates it.

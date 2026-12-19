@@ -221,6 +221,25 @@ def _install(op):
         raise
 
 
+def _schedule(op):
+    fd, path = tempfile.mkstemp(suffix=".xml")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-16") as f:
+            f.write(op["xml"])
+        _run(["schtasks", "/create", "/tn", op["name"], "/xml", path, "/f"])
+    finally:
+        os.remove(path)
+
+
+def _unschedule(name):
+    # Asking about it first, as it may have been removed by hand.
+    try:
+        _run(["schtasks", "/query", "/tn", name])
+    except ServiceError:
+        return
+    _run(["schtasks", "/delete", "/tn", name, "/f"])
+
+
 def perform(ops):
     """Runs with administrator rights."""
     for op in ops:
@@ -239,6 +258,10 @@ def perform(ops):
             _run([op["nssm"], "set", name, STOP_SETTINGS[op["stop_method"]], str(int(op["seconds"]) * 1000)])
         elif kind == "install":
             _install(op)
+        elif kind == "schedule":
+            _schedule(op)
+        elif kind == "unschedule":
+            _unschedule(name)
         elif kind == "remove":
             if status_of(name) != "stopped":
                 raise ServiceError("Stop the service before removing it.")

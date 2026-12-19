@@ -43,12 +43,18 @@
     "joined": "^\\[userid:\\d+\\] player (.+) connected islocalplayer=False",
     "facts": [
       {"label": "Version at last start", "pattern": "^(?:Game v|V)ersion: (\\S+)"},
-      {"label": "Game ID", "pattern": "Started session with (?:Game ID|info:) (\\w+)"}
+      {"label": "Game ID", "pattern": "Started session with (?:Game ID|info:) (?:[^;]+;\\d+;)?(\\w+)(?:;|\\s*$)"},
+      {"label": "Address to join", "pattern": "Started session with info: ([^;]+);(\\d+);"}
+    ],
+    "tidy": [
+      ["^((?:Started session with info: )?[^;\\s]+;\\d+;\\w*;).+", "\\1(password hidden)"],
+      ["^(CommandLineArgs\\.args\\[\\d+\\]: )(?!-).+", "\\1(not shown, as it can be the password)"]
     ]
   },
   "overview": [
     {"label": "Server name", "config": "options", "template": "{worldname}"},
     {"label": "Game ID", "from_log": true, "copy": true},
+    {"label": "Address to join", "from_log": true, "copy": true, "config": "options", "when": "port"},
     {"label": "Listens on", "config": "options", "template": "{ip}:{port}", "when": "port"},
     {"label": "Player limit", "config": "options", "template": "{maxplayers}"},
     {"label": "Version at last start", "from_log": true}
@@ -72,15 +78,19 @@
             {"key": "worldname", "label": "Server name", "type": "text", "default": "Core Keeper Server"},
             {"key": "maxplayers", "label": "Player limit", "type": "int", "min": 1, "max": 100, "default": 100},
             {"key": "gameid", "label": "Game ID", "type": "text", "pattern": "|[A-NP-XZa-wz1-9]{15,28}", "pattern_help": "The Game ID has to be 15 to 28 letters and digits, without Y, y, x, 0 or O.", "default": "", "help": "What friends type in to join. Leave it empty for a new one at each start."},
-            {"key": "season", "label": "Season", "type": "choice", "options": [["-1", "By date"], ["0", "None"], ["1", "Easter"], ["2", "Halloween"], ["3", "Christmas"], ["4", "Valentine"], ["5", "Anniversary"], ["6", "Cherry blossom"]], "default": "-1"}
+            {"key": "guestmode", "label": "Guest mode", "type": "bool", "default": false, "help": "Only admins can change the world while this is on."},
+            {"key": "season", "label": "Season", "type": "choice", "options": [["-1", "By date"], ["0", "None"], ["1", "Easter"], ["2", "Halloween"], ["3", "Christmas"], ["4", "Valentine"], ["5", "Anniversary"], ["6", "Cherry blossom"], ["7", "Lunar New Year"]],
+             "names": {"None": "0", "Easter": "1", "Halloween": "2", "Christmas": "3", "Valentine": "4", "Anniversary": "5", "CherryBlossom": "6", "LunarNewYear": "7"}, "default": "-1"}
           ]
         },
         {
           "title": "World",
           "fields": [
             {"key": "world", "label": "World number", "type": "int", "min": 0, "max": 29, "default": 0, "help": "Each number is a separate world. A number you haven't used starts a new one."},
-            {"key": "worldmode", "label": "Mode", "type": "choice", "options": [["0", "Normal"], ["1", "Hard"], ["2", "Creative"], ["4", "Casual"]], "default": "0", "help": "A world can't be switched between Creative and the other modes."},
-            {"key": "worldseed", "label": "Seed for a new world", "type": "int", "min": 0, "max": 2147483647, "default": 0, "help": "0 picks a random one."},
+            {"key": "worldmode", "label": "Mode", "type": "choice", "options": [["0", "Normal"], ["1", "Hard"], ["2", "Creative"], ["4", "Casual"]],
+             "names": {"Normal": "0", "Hard": "1", "Creative": "2", "Casual": "4"}, "default": "0", "help": "A world can't be switched between Creative and the other modes."},
+            {"key": "worldseed", "label": "Seed for a new world", "type": "text", "default": "", "help": "Any text. Leave it empty for a random one. Only used when a world is first created."},
+            {"key": "activatecontent", "label": "Add newer content to this world", "type": "text", "pattern": "|[A-Za-z]+(,[A-Za-z]+)*", "pattern_help": "List the content to add with commas and no spaces, like GuaranteedOases,BiomeStatues.", "default": "", "help": "For worlds made in an older version. New worlds have it all already. It can't be undone. Choose from AbioticFactor, BiomeStatues, DaveTheDiver, GiantCicadaBossDungeon, GuaranteedOases, LegendaryScepterDungeon, MossBiomeDungeons and NatureBiomeCicadas, with commas between them."},
             {"key": "datapath", "label": "Save folder", "type": "text", "default": "", "help": "Leave it empty for the usual place: the profile of the account that runs the server. Changing this doesn't move your world."}
           ]
         },
@@ -89,7 +99,8 @@
           "fields": [
             {"key": "port", "label": "Port for direct connections", "type": "int", "min": 0, "max": 65535, "default": 0, "omit": "0", "help": "0 connects players through Steam instead, with no port to open."},
             {"key": "ip", "label": "Address to listen on", "type": "ip", "default": "", "help": "Only used with a port. Empty means all of this PC's addresses."},
-            {"key": "password", "label": "Password for direct connections", "type": "secret", "default": "", "help": "Only works in newer versions than 0.7.3, and only with a port. Those versions may make up a random one if this is empty."}
+            {"key": "password", "label": "Password for direct connections", "type": "secret", "default": "", "pattern": "[ -~]{0,28}", "pattern_help": "The password can have up to 28 plain characters.", "help": "Only used with a port, and not by friends who join with the Game ID. If it's empty, the server makes one up and writes it in GameInfo.txt in its folder."},
+            {"key": "allowonlyplatform", "label": "Who can join", "type": "choice", "options": [["", "Players from any store"], ["Steam", "Only Steam"], ["Epic", "Only Epic"], ["Microsoft", "Only Microsoft"], ["GOG", "Only GOG"]], "default": "", "help": "Only used with a port."}
           ]
         }
       ]
