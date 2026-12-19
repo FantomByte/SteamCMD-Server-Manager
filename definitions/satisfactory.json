@@ -1,0 +1,111 @@
+{
+  "id": "satisfactory",
+  "name": "Satisfactory",
+  "install_dir": "D:\\Satisfactory",
+  "executable": "Engine\\Binaries\\Win64\\FactoryServer-Win64-Shipping-Cmd.exe",
+  "launcher": "FactoryServer.exe",
+  "arguments": ["-log", "-unattended"],
+  "start_script": "satisfactory_start.bat",
+  "edit_script": "satisfactory_start.bat",
+  "steam_app_id": 1690800,
+  "api": "satisfactory",
+  "branches": [["public", "Stable"], ["experimental", "Experimental"]],
+  "stop_timeout": 30,
+  "service": {
+    "name": "Satisfactory",
+    "description": "Satisfactory dedicated server",
+    "create": false,
+    "note": "Creating this service here is turned off. Satisfactory keeps its saves in a Windows user's profile, so the service has to run as that user. As Local System it wouldn't find your saves. Create it with NSSM and set your account on its Log on tab."
+  },
+  "folders": [
+    {"label": "Open saves", "path": "%LOCALAPPDATA%\\FactoryGame\\Saved\\SaveGames\\server"}
+  ],
+  "log": {
+    "path": "FactoryGame\\Saved\\Logs\\FactoryGame.log",
+    "tidy": [
+      ["^\\[\\d{4}\\.(\\d\\d)\\.(\\d\\d)-(\\d\\d)\\.(\\d\\d)\\.(\\d\\d):\\d+\\]\\[[\\s\\d]+\\]", "\\1-\\2 \\3:\\4:\\5  "]
+    ],
+    "note": "Times are in UTC, as Satisfactory writes them.",
+    "important": "^(?!.*(?:\\[Callstack\\]|LogNavigation|LogCreature|LogOnline)).*(?:Error: \\S|Fatal|Join succeeded|listening on port|Server API listening on \\[|Loading most recent SaveGame|Engine is initialized|exit requested|saved a local backup)",
+    "ready": "Engine is initialized",
+    "joined": "LogNet: Join succeeded: (.+)$",
+    "facts": [
+      {"label": "Port", "pattern": "IpNetDriver listening on port (\\d+)"},
+      {"label": "Version at last start", "pattern": "LogInit: Build: .*?-(\\d+(?:\\.\\d+)+)-CL-"},
+      {"label": "Last save loaded", "pattern": "Loading most recent SaveGame '(.+?)' from"}
+    ]
+  },
+  "overview": [
+    {"label": "Port", "from_log": true},
+    {"label": "Version at last start", "from_log": true},
+    {"label": "Last save loaded", "from_log": true},
+    {"label": "Player limit", "config": "game", "template": "{MaxPlayers}"}
+  ],
+  "configs": [
+    {
+      "id": "game",
+      "title": "Players",
+      "format": "ini",
+      "path": "FactoryGame\\Saved\\Config\\WindowsServer\\Game.ini",
+      "intro": "The server's name, passwords, autosave timing and auto-pause are on the In-game settings tab instead.",
+      "sections": [
+        {
+          "title": "Players",
+          "fields": [
+            {"path": ["/Script/Engine.GameSession", "MaxPlayers"], "label": "Player limit", "type": "int", "min": 1, "max": 127, "default": 4, "help": "Satisfactory's own limit is 4. Higher numbers work, but aren't officially supported."}
+          ]
+        },
+        {
+          "title": "Bandwidth (bytes per second)",
+          "fields": [
+            {"path": ["/Script/Engine.GameNetworkManager", "TotalNetBandwidth"], "label": "Total for all players", "type": "int", "min": 0, "max": 100000000},
+            {"path": ["/Script/Engine.GameNetworkManager", "MaxDynamicBandwidth"], "label": "Most per player", "type": "int", "min": 0, "max": 100000000},
+            {"path": ["/Script/Engine.GameNetworkManager", "MinDynamicBandwidth"], "label": "Least per player", "type": "int", "min": 0, "max": 100000000}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "engine",
+      "title": "Network and saves",
+      "format": "ini",
+      "path": "FactoryGame\\Saved\\Config\\WindowsServer\\Engine.ini",
+      "hidden": [["/Script/FactoryGame.FGGameEngine", "GlobalNetTravelCount"]],
+      "sections": [
+        {
+          "title": "Saves",
+          "fields": [
+            {"path": ["/Script/FactoryGame.FGSaveSession", "mNumRotatingAutosaves"], "label": "Autosaves to keep", "type": "int", "min": 1, "max": 100, "default": 3, "help": "The oldest is overwritten once there are this many."}
+          ]
+        },
+        {
+          "title": "Connection",
+          "fields": [
+            {"path": ["/Script/OnlineSubsystemUtils.IpNetDriver", "InitialConnectTimeout"], "label": "Joining timeout (seconds)", "type": "float", "min": 1, "max": 600, "default": 60, "help": "Raise this if slower PCs time out while loading a big factory."},
+            {"path": ["/Script/OnlineSubsystemUtils.IpNetDriver", "ConnectionTimeout"], "label": "Lost connection timeout (seconds)", "type": "float", "min": 1, "max": 600, "default": 60},
+            {"path": ["/Script/OnlineSubsystemUtils.IpNetDriver", "MaxClientRate"], "label": "Data rate per player", "type": "int", "min": 1000, "max": 100000000, "default": 15000, "help": "Bytes per second. Saved for every connection type the server uses.",
+             "also": [
+               ["/Script/OnlineSubsystemUtils.IpNetDriver", "MaxInternetClientRate"],
+               ["/Script/SteamSockets.SteamSocketsNetDriver", "MaxClientRate"],
+               ["/Script/SteamSockets.SteamSocketsNetDriver", "MaxInternetClientRate"],
+               ["/Script/SocketSubsystemEOS.NetDriverEOS", "MaxClientRate"],
+               ["/Script/SocketSubsystemEOS.NetDriverEOS", "MaxInternetClientRate"],
+               ["/Script/SocketSubsystemEOS.NetDriverEOSBase", "MaxClientRate"],
+               ["/Script/SocketSubsystemEOS.NetDriverEOSBase", "MaxInternetClientRate"],
+               ["/Script/SocketSubsystemEpic.EpicNetDriver", "MaxClientRate"],
+               ["/Script/SocketSubsystemEpic.EpicNetDriver", "MaxInternetClientRate"]
+             ]},
+            {"path": ["/Script/Engine.Player", "ConfiguredInternetSpeed"], "label": "Internet speed setting", "type": "int", "min": 1000, "max": 100000000},
+            {"path": ["/Script/Engine.Player", "ConfiguredLanSpeed"], "label": "Local network speed setting", "type": "int", "min": 1000, "max": 100000000}
+          ]
+        },
+        {
+          "title": "Other",
+          "fields": [
+            {"path": ["CrashReportClient", "bAgreeToCrashUpload"], "label": "Send crash reports to the developer", "type": "bool"}
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,235 @@
+"""NSSM-backed Windows services: listing needs no rights, changing them needs administrator."""
+import base64
+import ctypes
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import winreg
+from ctypes import wintypes
+
+import psutil
+
+NO_WINDOW = 0x08000000
+ROOT = r"SYSTEM\CurrentControlSet\Services"
+START_LABELS = {"auto": "Automatic", "delayed-auto": "Automatic (delayed)",
+                "demand": "Manual", "disabled": "Disabled"}
+
+
+class ServiceError(Exception):
+    pass
+
+
+class Cancelled(ServiceError):
+    pass
+
+
+def is_admin():
+    return bool(ctypes.windll.shell32.IsUserAnAdmin())
+
+
+def _value(key, name, default=""):
+    try:
+        v = winreg.QueryValueEx(key, name)[0]
+        return os.path.expandvars(v) if isinstance(v, str) else v
+    except OSError:
+        return default
+
+
+def status_of(name):
+    try:
+        return psutil.win_service_get(name).status()
+    except psutil.NoSuchProcess:
+        return "missing"
+    except (psutil.Error, OSError):
+        return "unknown"
+
+
+def list_services():
+    out = []
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, ROOT) as root:
+        names = [winreg.EnumKey(root, i) for i in range(winreg.QueryInfoKey(root)[0])]
+        for name in names:
+            try:
+                with winreg.OpenKey(root, name) as key:
+                    image = _value(key, "ImagePath")
+                    if not isinstance(image, str) or "nssm" not in image.lower():
+                        continue
+                    start = {2: "auto", 3: "demand", 4: "disabled"}.get(_value(key, "Start", 0), "demand")
+                    if start == "auto" and _value(key, "DelayedAutostart", 0):
+                        start = "delayed-auto"
+                    info = {"name": name, "display": _value(key, "DisplayName") or name,
+                            "start": start, "account": _value(key, "ObjectName"),
+                            "depends_on": _value(key, "DependOnService", []) or [],
+                            "nssm": image.strip('"')}
+                    with winreg.OpenKey(key, "Parameters") as p:
+                        info.update(application=_value(p, "Application"),
+                                    directory=_value(p, "AppDirectory"),
+                                    arguments=_value(p, "AppParameters"),
+                                    # NSSM waits 1.5 seconds unless told otherwise.
+                                    stop_wait=_value(p, "AppStopMethodConsole", 1500))
+            except OSError:
+                continue
+            info["status"] = status_of(name)
+            out.append(info)
+    return sorted(out, key=lambda s: s["display"].lower())
+
+
+def running_dependents(name, found=None):
+    """Services Windows will stop along with this one."""
+    return [s["name"] for s in (list_services() if found is None else found)
+            if s["status"] == "running" and name.lower() in [d.lower() for d in s["depends_on"]]]
+
+
+def find_nssm():
+    for s in list_services():
+        if os.path.isfile(s["nssm"]):
+            return s["nssm"]
+    return shutil.which("nssm")
+
+
+def _run(args):
+    r = subprocess.run(args, capture_output=True, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+    raw = r.stdout + r.stderr
+    text = raw.decode("utf-16-le" if b"\0" in raw else "oem", "replace").strip()
+    if r.returncode:
+        raise ServiceError(text or f"{os.path.basename(args[0])} failed with code {r.returncode}")
+    return text
+
+
+def _wait(name, wanted, timeout):
+    end = time.time() + timeout
+    while time.time() < end:
+        if status_of(name) == wanted:
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def _start(name):
+    if status_of(name) != "running":
+        _run(["net", "start", name])
+    if not _wait(name, "running", 30):
+        raise ServiceError(f"{name} didn't reach the running state. NSSM pauses a service whose program "
+                           "exits straight away, so check its script or program.")
+
+
+def _stop(name, timeout):
+    if status_of(name) == "stopped":
+        return
+    try:
+        _run(["net", "stop", name, "/y"])
+    except ServiceError:
+        # "net stop" gives up early when a server takes time to save; keep waiting in that case.
+        if status_of(name) == "running":
+            raise
+    if not _wait(name, "stopped", timeout):
+        raise ServiceError(f"{name} is still shutting down after {timeout} seconds.")
+
+
+def _install(op):
+    nssm, name = op["nssm"], op["name"]
+    if status_of(name) != "missing":
+        raise ServiceError(f"A service called {name} already exists.")
+    _run([nssm, "install", name, op["application"]])
+    try:
+        settings = [("AppDirectory", op["directory"]), ("DisplayName", op.get("display") or name),
+                    ("Description", op.get("description") or name)]
+        if op.get("arguments"):
+            settings.append(("AppParameters", op["arguments"]))
+        if op.get("stop_timeout"):
+            # How long NSSM waits after Ctrl+C before it resorts to harsher methods.
+            settings.append(("AppStopMethodConsole", str(int(op["stop_timeout"]) * 1000)))
+        if op.get("priority"):
+            settings.append(("AppPriority", op["priority"]))
+        for key, value in settings:
+            _run([nssm, "set", name, key, value])
+        _run(["sc", "config", name, "start=", op["start"]])
+    except ServiceError:
+        _run([nssm, "remove", name, "confirm"])
+        raise
+
+
+def perform(ops):
+    """Runs with administrator rights."""
+    for op in ops:
+        kind, name = op["op"], op["name"]
+        if kind == "start":
+            _start(name)
+        elif kind == "stop":
+            _stop(name, op.get("timeout", 60))
+        elif kind == "set_start":
+            if op["start"] not in START_LABELS:
+                raise ServiceError("Unknown startup type.")
+            _run(["sc", "config", name, "start=", op["start"]])
+        elif kind == "set_stop_wait":
+            _run([op["nssm"], "set", name, "AppStopMethodConsole", str(int(op["seconds"]) * 1000)])
+        elif kind == "install":
+            _install(op)
+        elif kind == "remove":
+            if status_of(name) != "stopped":
+                raise ServiceError("Stop the service before removing it.")
+            _run([op["nssm"], "remove", name, "confirm"])
+        else:
+            raise ServiceError(f"Unknown action {kind}")
+
+
+class _ExecInfo(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("fMask", wintypes.ULONG), ("hwnd", wintypes.HWND),
+                ("lpVerb", wintypes.LPCWSTR), ("lpFile", wintypes.LPCWSTR),
+                ("lpParameters", wintypes.LPCWSTR), ("lpDirectory", wintypes.LPCWSTR),
+                ("nShow", ctypes.c_int), ("hInstApp", wintypes.HINSTANCE), ("lpIDList", ctypes.c_void_p),
+                ("lpClass", wintypes.LPCWSTR), ("hkeyClass", wintypes.HKEY), ("dwHotKey", wintypes.DWORD),
+                ("hIcon", wintypes.HANDLE), ("hProcess", wintypes.HANDLE)]
+
+
+def run_elevated(args, wait=True):
+    """Start this Python as administrator. Windows shows its permission prompt."""
+    info = _ExecInfo(cbSize=ctypes.sizeof(_ExecInfo), fMask=0x40, lpVerb="runas", lpFile=sys.executable,
+                     lpParameters=subprocess.list2cmdline(args), nShow=0 if wait else 1)
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+    shell32.ShellExecuteExW.argtypes = [ctypes.POINTER(_ExecInfo)]
+    if not shell32.ShellExecuteExW(ctypes.byref(info)):
+        if ctypes.get_last_error() == 1223:
+            raise Cancelled("Windows permission was declined, so nothing was changed.")
+        raise ServiceError("Couldn't ask Windows for administrator permission.")
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    if wait:
+        kernel32.WaitForSingleObject(info.hProcess, 0xFFFFFFFF)
+    kernel32.CloseHandle(info.hProcess)
+
+
+def change(ops):
+    """Perform service changes, asking for administrator rights only if needed."""
+    if is_admin():
+        return perform(ops)
+    fd, result = tempfile.mkstemp(suffix=".json")
+    os.close(fd)
+    try:
+        main = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "main.pyw")
+        payload = base64.urlsafe_b64encode(json.dumps(ops).encode()).decode()
+        run_elevated([main, "--service-ops", payload, result])
+        with open(result, encoding="utf-8") as f:
+            text = f.read()
+        if not text:
+            raise ServiceError("The administrator step ended without finishing. Check the service's state.")
+        error = json.loads(text)["error"]
+        if error:
+            raise ServiceError(error)
+    finally:
+        os.remove(result)
+
+
+def elevated_entry(payload, result):
+    error = None
+    try:
+        perform(json.loads(base64.urlsafe_b64decode(payload)))
+    except Exception as e:
+        error = str(e) or type(e).__name__
+    with open(result, "w", encoding="utf-8") as f:
+        json.dump({"error": error}, f)

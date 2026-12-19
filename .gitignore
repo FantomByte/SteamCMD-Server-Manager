@@ -1,0 +1,5 @@
+# Config backups include server passwords; secrets holds API tokens.
+backups/
+secrets/
+__pycache__/
+*.pyc

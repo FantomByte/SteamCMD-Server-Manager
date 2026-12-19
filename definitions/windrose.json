@@ -1,0 +1,150 @@
+{
+  "id": "windrose",
+  "name": "Windrose",
+  "install_dir": "D:\\Windrose",
+  "executable": "R5\\Binaries\\Win64\\WindroseServer-Win64-Shipping.exe",
+  "arguments": ["-log"],
+  "start_script": "StartServerForeground.bat",
+  "steam_app_id": 4129620,
+  "stop_timeout": 60,
+  "service": {
+    "name": "Windrose",
+    "description": "Windrose dedicated server",
+    "note": "The service runs the server program directly. StartServerForeground.bat can't be used here: it opens the server and exits, so NSSM would think the server had crashed and keep relaunching it."
+  },
+  "log": {
+    "path": "R5\\Saved\\Logs\\R5.log",
+    "tidy": [
+      ["\\s*\\[D:\\\\Source\\\\Build\\\\.*$", ""],
+      ["^\\[\\d{4}\\.(\\d\\d)\\.(\\d\\d)-(\\d\\d)\\.(\\d\\d)\\.(\\d\\d):\\d+\\]\\[[\\s\\d]+\\]", "\\1-\\2 \\3:\\4:\\5  "],
+      ["\\s*\\[\\d{6}\\] \\S+", ""],
+      ["(\\S) {3,}", "\\1  "]
+    ],
+    "note": "Times are in UTC, as Windrose writes them.",
+    "important": "^(?!.*\\[Callstack\\])(?!.*Error:\\s*$).*(?:Error:|Fatal|Join succeeded|said farewell|listening on port|Engine is initialized|exit requested)",
+    "ready": "Engine is initialized",
+    "players_start": "Connected Accounts",
+    "player": "^\\s+\\d+\\. Name '(.*?)'\\. AccountId '"
+  },
+  "overview": [
+    {"label": "Server name", "config": "server", "template": "{ServerName}"},
+    {"label": "Invite code", "config": "server", "template": "{InviteCode}", "copy": true},
+    {"label": "Direct address", "config": "server", "template": "{DirectConnectionServerAddress}:{DirectConnectionServerPort}", "when": "UseDirectConnection", "copy": true},
+    {"label": "Player limit", "config": "server", "template": "{MaxPlayerCount}"}
+  ],
+  "configs": [
+    {
+      "id": "server",
+      "title": "Server settings",
+      "path": "R5\\ServerDescription.json",
+      "root": ["ServerDescription_Persistent"],
+      "hidden": [["Version"]],
+      "rules": [
+        {
+          "type": "flag_matches_text",
+          "flag": "IsPasswordProtected",
+          "text": "Password",
+          "text_only": "A password is filled in, but \"Require a password\" is off. Windrose expects these to match, so the password may not be enforced. Turn it on, or clear the password.",
+          "flag_only": "\"Require a password\" is on, but the password is empty. Enter a password, or turn it off."
+        }
+      ],
+      "sections": [
+        {
+          "title": "Joining",
+          "fields": [
+            {"key": "ServerName", "label": "Server name", "type": "text"},
+            {"key": "InviteCode", "label": "Invite code", "type": "text", "pattern": "[0-9a-zA-Z]{6,}", "pattern_help": "The invite code needs at least 6 letters or numbers, with no spaces or symbols.", "help": "Friends enter this under Play > Connect to Server. Case sensitive."},
+            {"key": "IsPasswordProtected", "label": "Require a password", "type": "bool"},
+            {"key": "Password", "label": "Password", "type": "secret"},
+            {"key": "MaxPlayerCount", "label": "Player limit", "type": "int", "min": 1, "max": 64, "help": "The developer's hardware guide covers up to 10 players (16 GB of memory)."},
+            {"key": "WorldIslandId", "label": "World to load", "type": "file_choice", "from_config": "world", "help": "Used the next time the server starts."}
+          ]
+        },
+        {
+          "title": "Network",
+          "fields": [
+            {"key": "UseDirectConnection", "label": "Use direct connection", "type": "bool", "help": "On: players connect to your IP address and port. Off: the game sets up a peer-to-peer connection."},
+            {"key": "DirectConnectionServerPort", "label": "Port", "type": "int", "min": 1, "max": 65535, "help": "Forward both TCP and UDP for this port on your router."},
+            {"key": "UserSelectedRegion", "label": "Region", "type": "choice", "options": [["", "Automatic"], ["EU", "EU and North America"], ["SEA", "South-East Asia"], ["CIS", "CIS"]]},
+            {"key": "DirectConnectionProxyAddress", "label": "Listen on address", "type": "ip", "help": "0.0.0.0 listens on every network adapter."},
+            {"key": "P2pProxyAddress", "label": "Peer-to-peer address", "type": "ip"}
+          ]
+        },
+        {
+          "title": "Safety",
+          "fields": [
+            {"key": "AutoLoadLatestBackupIfHasBroken", "label": "Restore broken saves from backup", "type": "bool"},
+            {"key": "CanLaunchMultipleServerInstances", "label": "Allow more than one server on this PC", "type": "bool", "help": "Best left off. It guards against two copies writing to the same save."}
+          ]
+        },
+        {
+          "title": "Set by the server",
+          "fields": [
+            {"key": "DirectConnectionServerAddress", "label": "Public address", "type": "readonly"},
+            {"key": "PersistentServerId", "label": "Server ID", "type": "readonly"},
+            {"path": ["DeploymentId"], "label": "Game version", "type": "readonly"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "world",
+      "title": "World",
+      "glob": "R5\\Saved\\SaveProfiles\\Default\\RocksDB_v2\\*\\Worlds\\*\\WorldDescription.json",
+      "root": ["WorldDescription"],
+      "file_value": ["IslandId"],
+      "file_label": ["WorldName"],
+      "active_from": {"config": "server", "key": "WorldIslandId"},
+      "hidden": [["Version"], ["WorldDescription", "CreationTime"]],
+      "also_backup": ["R5\\Saved\\SaveProfiles\\Default\\RocksDB_v2_Backups\\Worlds\\{folder}\\*_Latest.zip"],
+      "after_save": {
+        "command": ["R5WorldDescriptionUpdater.exe", "{file}"],
+        "success": "Successfully added"
+      },
+      "presets": {
+        "key": "WorldPresetType",
+        "custom": "Custom",
+        "values": {
+          "Easy":   {"MobHealthMultiplier": 0.7, "MobDamageMultiplier": 0.6, "ShipsHealthMultiplier": 0.7, "ShipsDamageMultiplier": 0.6, "BoardingDifficultyMultiplier": 0.7, "Coop.StatsCorrectionModifier": 1, "Coop.ShipStatsCorrectionModifier": 0, "Coop.SharedQuests": true, "EasyExplore": false, "CombatDifficulty": "WDS.Parameter.CombatDifficulty.Easy"},
+          "Medium": {"MobHealthMultiplier": 1, "MobDamageMultiplier": 1, "ShipsHealthMultiplier": 1, "ShipsDamageMultiplier": 1, "BoardingDifficultyMultiplier": 1, "Coop.StatsCorrectionModifier": 1, "Coop.ShipStatsCorrectionModifier": 0, "Coop.SharedQuests": true, "EasyExplore": false, "CombatDifficulty": "WDS.Parameter.CombatDifficulty.Normal"},
+          "Hard":   {"MobHealthMultiplier": 1.5, "MobDamageMultiplier": 1.25, "ShipsHealthMultiplier": 1.5, "ShipsDamageMultiplier": 1.25, "BoardingDifficultyMultiplier": 1.5, "Coop.StatsCorrectionModifier": 1, "Coop.ShipStatsCorrectionModifier": 0, "Coop.SharedQuests": true, "EasyExplore": false, "CombatDifficulty": "WDS.Parameter.CombatDifficulty.Hard"}
+        }
+      },
+      "sections": [
+        {
+          "title": "World",
+          "fields": [
+            {"key": "WorldName", "label": "World name", "type": "text"},
+            {"key": "WorldPresetType", "label": "Difficulty", "type": "choice", "options": [["Easy", "Easy"], ["Medium", "Medium"], ["Hard", "Hard"], ["Custom", "Custom"]], "help": "Picking a preset fills in the values below. Changing any of them switches this to Custom."},
+            {"key": "IslandId", "label": "World ID", "type": "readonly"}
+          ]
+        },
+        {
+          "title": "Enemies",
+          "fields": [
+            {"id": "CombatDifficulty", "path": ["WorldDescription", "WorldSettings", "TagParameters", "{\"TagName\": \"WDS.Parameter.CombatDifficulty\"}", "TagName"], "label": "Combat difficulty", "type": "choice", "options": [["WDS.Parameter.CombatDifficulty.Easy", "Easy"], ["WDS.Parameter.CombatDifficulty.Normal", "Normal"], ["WDS.Parameter.CombatDifficulty.Hard", "Hard"]], "help": "Boss difficulty and how aggressive enemies are."},
+            {"id": "MobHealthMultiplier", "path": ["WorldDescription", "WorldSettings", "FloatParameters", "{\"TagName\": \"WDS.Parameter.MobHealthMultiplier\"}"], "label": "Enemy health", "type": "float", "min": 0.2, "max": 5.0, "default": 1},
+            {"id": "MobDamageMultiplier", "path": ["WorldDescription", "WorldSettings", "FloatParameters", "{\"TagName\": \"WDS.Parameter.MobDamageMultiplier\"}"], "label": "Enemy damage", "type": "float", "min": 0.2, "max": 5.0, "default": 1}
+          ]
+        },
+        {
+          "title": "Ships",
+          "fields": [
+            {"id": "ShipsHealthMultiplier", "path": ["WorldDescription", "WorldSettings", "FloatParameters", "{\"TagName\": \"WDS.Parameter.ShipsHealthMultiplier\"}"], "label": "Enemy ship health", "type": "float", "min": 0.4, "max": 5.0, "default": 1},
+            {"id": "ShipsDamageMultiplier", "path": ["WorldDescription", "WorldSettings", "FloatParameters", "{\"TagName\": \"WDS.Parameter.ShipsDamageMultiplier\"}"], "label": "Enemy ship damage", "type": "float", "min": 0.2, "max": 2.5, "default": 1},
+            {"id": "BoardingDifficultyMultiplier", "path": ["WorldDescription", "WorldSettings", "FloatParameters", "{\"TagName\": \"WDS.Parameter.BoardingDifficultyMultiplier\"}"], "label": "Boarding difficulty", "type": "float", "min": 0.2, "max": 5.0, "default": 1, "help": "How many enemy sailors you must defeat to win a boarding."}
+          ]
+        },
+        {
+          "title": "Co-op and exploration",
+          "fields": [
+            {"id": "Coop.SharedQuests", "path": ["WorldDescription", "WorldSettings", "BoolParameters", "{\"TagName\": \"WDS.Parameter.Coop.SharedQuests\"}"], "label": "Share co-op quest completion", "type": "bool", "default": true},
+            {"id": "Coop.StatsCorrectionModifier", "path": ["WorldDescription", "WorldSettings", "FloatParameters", "{\"TagName\": \"WDS.Parameter.Coop.StatsCorrectionModifier\"}"], "label": "Enemy scaling with players", "type": "float", "min": 0.0, "max": 2.0, "default": 1},
+            {"id": "Coop.ShipStatsCorrectionModifier", "path": ["WorldDescription", "WorldSettings", "FloatParameters", "{\"TagName\": \"WDS.Parameter.Coop.ShipStatsCorrectionModifier\"}"], "label": "Enemy ship scaling with players", "type": "float", "min": 0.0, "max": 2.0, "default": 0},
+            {"id": "EasyExplore", "path": ["WorldDescription", "WorldSettings", "BoolParameters", "{\"TagName\": \"WDS.Parameter.EasyExplore\"}"], "label": "Immersive exploration", "type": "bool", "default": false, "help": "Hides map markers for points of interest, so exploring gets harder. The file calls this \"EasyExplore\"."}
+          ]
+        }
+      ]
+    }
+  ]
+}
