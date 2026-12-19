@@ -18,6 +18,9 @@ ROOT = r"SYSTEM\CurrentControlSet\Services"
 START_LABELS = {"auto": "Automatic", "delayed-auto": "Automatic (delayed)",
                 "demand": "Manual", "disabled": "Disabled"}
 
+# How a server is asked to close -> the NSSM setting for how long it then gets.
+STOP_SETTINGS = {"ctrl_c": "AppStopMethodConsole", "window": "AppStopMethodWindow"}
+
 
 class ServiceError(Exception):
     pass
@@ -69,8 +72,8 @@ def list_services():
                         info.update(application=_value(p, "Application"),
                                     directory=_value(p, "AppDirectory"),
                                     arguments=_value(p, "AppParameters"),
-                                    # NSSM waits 1.5 seconds unless told otherwise.
-                                    stop_wait=_value(p, "AppStopMethodConsole", 1500))
+                                    # NSSM waits 1.5 seconds after each step unless told otherwise.
+                                    stop_wait={k: _value(p, k, 1500) for k in STOP_SETTINGS.values()})
             except OSError:
                 continue
             info["status"] = status_of(name)
@@ -82,6 +85,22 @@ def running_dependents(name, found=None):
     """Services Windows will stop along with this one."""
     return [s["name"] for s in (list_services() if found is None else found)
             if s["status"] == "running" and name.lower() in [d.lower() for d in s["depends_on"]]]
+
+
+def needs_enabling(service, found):
+    """Disabled services that would stop this one from starting: itself, or ones it depends on."""
+    wanted = [service["name"].lower()] + [d.lower() for d in service["depends_on"]]
+    return [s["name"] for s in found if s["start"] == "disabled" and s["name"].lower() in wanted]
+
+
+def enable_question(service, names):
+    others = [n for n in names if n != service["name"]]
+    text = []
+    if service["name"] in names:
+        text.append(f"{service['display']} is disabled. Its startup type will change to Manual so it can run.")
+    if others:
+        text.append(f"It depends on {', '.join(others)}, which is disabled. That will change to Manual and start too.")
+    return " ".join(text)
 
 
 def find_nssm():
@@ -141,8 +160,8 @@ def _install(op):
         if op.get("arguments"):
             settings.append(("AppParameters", op["arguments"]))
         if op.get("stop_timeout"):
-            # How long NSSM waits after Ctrl+C before it resorts to harsher methods.
-            settings.append(("AppStopMethodConsole", str(int(op["stop_timeout"]) * 1000)))
+            # How long NSSM waits before it resorts to harsher methods.
+            settings.append((STOP_SETTINGS[op.get("stop_method", "ctrl_c")], str(int(op["stop_timeout"]) * 1000)))
         if op.get("priority"):
             settings.append(("AppPriority", op["priority"]))
         for key, value in settings:
@@ -166,7 +185,7 @@ def perform(ops):
                 raise ServiceError("Unknown startup type.")
             _run(["sc", "config", name, "start=", op["start"]])
         elif kind == "set_stop_wait":
-            _run([op["nssm"], "set", name, "AppStopMethodConsole", str(int(op["seconds"]) * 1000)])
+            _run([op["nssm"], "set", name, STOP_SETTINGS[op["stop_method"]], str(int(op["seconds"]) * 1000)])
         elif kind == "install":
             _install(op)
         elif kind == "remove":

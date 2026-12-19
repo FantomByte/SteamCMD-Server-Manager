@@ -135,6 +135,10 @@ class ConfigForm(W.QWidget):
                     sections.append({"title": "Other settings in the file", "fields": extra})
                     values.update({f["id"]: f["value"] for f in extra})
                 for s in sections:
+                    fields = [f for f in s["fields"] if not f.get("optional") or values.get(f["id"]) is not None]
+                    if not fields:
+                        continue
+                    s = {**s, "fields": fields}
                     layout.addWidget(self._section(s, values))
                 self.initial = {i: self.value(i) for i in self.widgets}
         layout.addStretch(1)
@@ -147,6 +151,8 @@ class ConfigForm(W.QWidget):
         form.setFieldGrowthPolicy(W.QFormLayout.AllNonFixedFieldsGrow)
         form.setHorizontalSpacing(24)
         form.setVerticalSpacing(10)
+        if section.get("intro"):
+            form.addRow(W.QLabel(section["intro"], objectName="muted", wordWrap=True))
         for f in section["fields"]:
             widget = self._widget(f, values.get(f["id"]))
             self.fields[f["id"]], self.widgets[f["id"]] = f, widget
@@ -207,7 +213,7 @@ class ConfigForm(W.QWidget):
             w.edit.setText(value or "")
             w.textChanged.connect(changed)
         elif kind == "readonly":
-            w = W.QLabel(str(value or "Not set"))
+            w = W.QLabel("Not set" if value in (None, "") else str(value))
             w.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         else:
             w = W.QLineEdit("" if value is None else str(value))

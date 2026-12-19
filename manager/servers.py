@@ -15,6 +15,7 @@ from . import services
 from .configs import ConfigFile, get_path
 from .palworld_api import PalworldApi
 from .satisfactory_api import SatisfactoryApi
+from .sevendays_telnet import SevenDaysTelnet
 
 NO_WINDOW = 0x08000000
 ABOVE_NORMAL = 0x00008000
@@ -30,12 +31,16 @@ class LogFollower:
     MAX_FIRST_READ = 64 * 1024 * 1024
 
     def __init__(self, spec, install_dir):
+        self.pattern = None
         self.path = os.path.join(install_dir, spec["path"])
+        if "*" in spec["path"]:  # a new file each time the server starts
+            self.pattern = os.path.join(glob.escape(install_dir), spec["path"])
         self.tidy = [(re.compile(a), b) for a, b in spec.get("tidy", [])]
         self.important = re.compile(spec.get("important", "Warning|Error"))
         self.ready_re = re.compile(spec["ready"]) if spec.get("ready") else None
         self.start_line = spec.get("players_start")
         self.player_re = re.compile(spec["player"]) if spec.get("player") else None
+        self.left_re = re.compile(spec["left"]) if spec.get("left") else None
         self.joined_re = re.compile(spec["joined"]) if spec.get("joined") else None
         self.fact_res = [(f["label"], re.compile(f["pattern"])) for f in spec.get("facts", [])]
         self.file_id = None
@@ -51,6 +56,8 @@ class LogFollower:
 
     def poll(self):
         try:
+            if self.pattern:
+                self.path = max(glob.glob(self.pattern), key=os.path.getmtime, default=self.path)
             st = os.stat(self.path)
             if st.st_ino != self.file_id or st.st_size < self.pos:
                 self._reset()
@@ -84,6 +91,12 @@ class LogFollower:
         m = self.joined_re and self.joined_re.search(line)
         if m and m.group(1) not in self.joined:
             self.joined.append(m.group(1))
+        if self.left_re:
+            if m and m.group(1) not in self.players:
+                self.players.append(m.group(1))
+            gone = self.left_re.search(line)
+            if gone and gone.group(1) in self.players:
+                self.players.remove(gone.group(1))
         for label, pattern in self.fact_res:
             m = pattern.search(line)
             if m:
@@ -107,6 +120,10 @@ class Server:
         self.configs = [ConfigFile(c, self.dir, self.backups) for c in d.get("configs", [])]
         self.log = LogFollower(d["log"], self.dir) if d.get("log") else None
         self.stop_timeout = d.get("stop_timeout", 60)
+        self.stop_method = d.get("stop_method", "ctrl_c")
+        # Some servers get their options from a start script, so they always have to be run through it.
+        self.script = os.path.join(self.dir, d["start_script"]) if d.get("needs_script") else None
+        self.telnet = SevenDaysTelnet(self.configs[0]) if d.get("telnet") == "7_days" else None
         self._proc = None
         self._resume = []
         self.api = (SatisfactoryApi(os.path.join(BASE, "secrets", self.id + ".token"))
@@ -187,17 +204,20 @@ class Server:
     def start(self):
         if self.process():
             raise ServerError(f"{self.name} is already running.")
-        service = self.find_service(services.list_services())
+        found = services.list_services()
+        service = self.find_service(found)
         if service:
-            ops = [{"op": "start", "name": service["name"]}]
-            if service["start"] == "disabled":
-                ops.insert(0, {"op": "set_start", "name": service["name"], "start": "demand"})
+            ops = [{"op": "set_start", "name": n, "start": "demand"} for n in services.needs_enabling(service, found)]
+            ops.append({"op": "start", "name": service["name"]})
             ops += [{"op": "start", "name": n} for n in self._resume]
             services.change(ops)
             self._resume = []
         elif services.is_admin() and self.d.get("start_script"):
             # Going through Explorer keeps the game server itself from running as administrator.
             subprocess.Popen(["explorer.exe", os.path.join(self.dir, self.d["start_script"])])
+        elif self.script:
+            subprocess.Popen(["cmd.exe", "/c", self.script], cwd=self.dir,
+                             creationflags=subprocess.CREATE_NEW_CONSOLE)
         else:
             # A child inherits "ignore Ctrl+C", which would break the clean shutdown later.
             ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)
@@ -216,19 +236,37 @@ class Server:
             self.player_api.save_world()
         found = services.list_services()
         service = self.find_service(found)
-        if service and service["status"] != "stopped":
+        active = service and service["status"] != "stopped"
+        p = self.telnet and self.process()
+        if p:
+            # NSSM restarts a program it runs itself as soon as that closes, so then only save here.
+            direct = active and os.path.normcase(service["application"]) == os.path.normcase(self.exe)
+            if self.telnet.send("saveworld" if direct else "shutdown") and not direct:
+                self._wait_for_exit(p)
+        if active:
             # Windows stops these too (e.g. an uptime monitor); start() brings them back.
             self._resume = services.running_dependents(service["name"], found)
             services.change([{"op": "stop", "name": service["name"], "timeout": self.stop_timeout + 30}])
         p = self.process()
         if not p:
             return
+        if self.stop_method == "window":
+            # Same as closing the server's window. Without /f, so it's never ended by force.
+            r = subprocess.run(["taskkill", "/pid", str(p.pid)], capture_output=True, creationflags=NO_WINDOW,
+                               stdin=subprocess.DEVNULL)
+            if r.returncode and p.is_running():
+                raise ServerError(f"Couldn't ask {self.name} to close. If it was started as administrator, restart "
+                                  "this app as administrator, or close the server yourself.")
+            return self._wait_for_exit(p)
         # Same as pressing Ctrl+C in the server's window, which lets it save before closing.
         r = subprocess.run([sys.executable, os.path.join(BASE, "main.pyw"), "--ctrl-c", str(p.pid)],
                            creationflags=NO_WINDOW, stdin=subprocess.DEVNULL)
         if r.returncode:
             raise ServerError(f"Couldn't reach {self.name}'s window to stop it safely. If it was started as "
                               "administrator, restart this app as administrator, or close the window yourself.")
+        self._wait_for_exit(p)
+
+    def _wait_for_exit(self, p):
         try:
             p.wait(self.stop_timeout)
         except psutil.TimeoutExpired:

@@ -2,8 +2,8 @@
 companion tool for managing SteamCMD Dedicated Servers. Can be used to manage existing servers.
 
 A Windows desktop app that starts, stops, configures and updates dedicated servers, and manages the services that run
-them through [NSSM](https://nssm.cc). It supports Windrose, Satisfactory and Palworld so far. Other games can be added with a
-definition file.
+them through [NSSM](https://nssm.cc). It supports Windrose, Satisfactory, Palworld, 7 Days to Die and Core Keeper so far.
+Other games can be added with a definition file.
 
 ## Setup
 
@@ -23,6 +23,10 @@ definition file.
 - The previous version of every file the app changes is kept in `backups`. These copies include server passwords.
 - Satisfactory's API token is stored in `secrets`, encrypted for your Windows account. On another PC or account, connect again.
 - Palworld's player list needs its REST API, which you can turn on in the Settings tab.
+- 7 Days to Die is saved and closed through its telnet console, so leave telnet on. Its settings file is
+  `myserverconfig.xml`, and the start script has to use that one.
+- Core Keeper's settings are the options in its start script, `LaunchActual.ps1`. That's a copy of the game's own
+  `Launch.ps1`, which updates overwrite.
 - If SteamCMD moves, change its location in `settings.json`.
 
 ## Adding another server
@@ -36,6 +40,8 @@ new one. The main parts:
 | `steam_app_id` | Used by the Update tab. Leave it out for servers that don't come from Steam. |
 | `launcher` | Program that starts `executable`, if the game has a separate one. |
 | `branches` | Steam versions to offer on the Update tab. |
+| `start_script`, `needs_script` | The script that starts the server. Set `needs_script` to `true` if the server always has to be started through it. |
+| `stop_method` | How to ask the server to close: `ctrl_c` (the default) or `window`, for servers without a console of their own. |
 | `stop_timeout` | Seconds to wait for a clean shutdown. |
 | `log` | Log file, plus the patterns for key events, "ready" and connected players. |
 | `configs` | Config files and their fields. Settings not listed still appear, under "Other settings in the file". |
@@ -43,9 +49,10 @@ new one. The main parts:
 Field types: `text`, `secret`, `bool`, `int`, `float`, `choice`, `ip`, `readonly`, `file_choice`.
 
 JSON and INI files are supported (`"format": "ini"`; `satisfactory.json` is the example). `"unreal_options"` is for INI
-files that keep every setting on one `Name=(...)` line, as in `palworld.json`. Games that use `.xml` or
-`.properties` files, or that keep their
-settings in the start script, need a new reader in `manager/configs.py`.
+files that keep every setting on one `Name=(...)` line, as in `palworld.json`. `"xml_properties"` is for files made of
+`<property name="..." value="..."/>` lines, as in `7_days_to_die.json`. `"script_options"` is for options in a
+PowerShell start script, as in `core_keeper.json`. Other kinds, such as `.properties` files, need a new reader in
+`manager/configs.py`.
 
 A service belongs to a server when NSSM runs something from that server's `install_dir`.
 

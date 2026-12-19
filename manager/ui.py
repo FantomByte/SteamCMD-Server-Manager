@@ -329,16 +329,18 @@ class ServicesPage(W.QWidget):
     def act(self, what):
         s = self.current()
         name, ops = s["name"], []
+        if what == "start":
+            enable = services.needs_enabling(s, self.items)
         owner = next((v for v in self.win.servers if v.find_service([s])), None)
         if what == "start":
             if owner and owner.process():
                 return W.QMessageBox.information(self, "Already running",
                                                  f"{owner.name} is already running outside its service. Stop it first.")
-            if s["start"] == "disabled":
-                if not self.win.ask("Start a disabled service?", f"{s['display']} is disabled. Its startup type will "
-                                    "change to Manual so it can run.", "Set to Manual and start"):
+            if enable:
+                if not self.win.ask("Start a disabled service?", services.enable_question(s, enable),
+                                    "Set to Manual and start"):
                     return
-                ops.append({"op": "set_start", "name": name, "start": "demand"})
+                ops += [{"op": "set_start", "name": n, "start": "demand"} for n in enable]
         else:
             also = ", ".join(services.running_dependents(name, self.items))
             extra = f"\n\nThis also {what}s {also}, which depends on it." if also else ""
@@ -445,7 +447,8 @@ class ServerPage(W.QWidget):
             form.addRow(label, row)
             self.facts.append((item, label, value, copy))
         col.addWidget(box)
-        self.tracks_players = not self.server.log or bool(self.server.log.player_re)
+        log = self.server.log
+        self.tracks_players = not log or bool(log.player_re or log.left_re)
         players = W.QGroupBox("Players online" if self.tracks_players else "Joined since the server started")
         pl = W.QVBoxLayout(players)
         self.players = W.QLabel("", wordWrap=True, textFormat=QtCore.Qt.PlainText)
@@ -485,7 +488,7 @@ class ServerPage(W.QWidget):
             if "path" in c.spec and c.files():
                 try:
                     values, _ = c.load(c.files()[0])
-                    alerts += c.problems(values)
+                    alerts += c.problems(values) + c.notices(c.files()[0])
                     loaded[c.id] = {f["id"]: f.get("default") if values[f["id"]] is None else values[f["id"]]
                                     for f in c.fields}
                 except (configs.ConfigError, OSError) as e:
@@ -614,15 +617,16 @@ class ServerPage(W.QWidget):
         name = self.svc_name.text().strip()
         if not name or "/" in name or "\\" in name:
             return W.QMessageBox.warning(self, "Check the name", "Enter a service name without slashes.")
-        op = {"op": "install", "nssm": services.find_nssm(), "name": name, "application": s.exe,
-              "directory": s.dir, "arguments": subprocess.list2cmdline(d.get("arguments", [])),
+        op = {"op": "install", "nssm": services.find_nssm(), "name": name, "application": s.script or s.exe,
+              "directory": s.dir, "arguments": "" if s.script else subprocess.list2cmdline(d.get("arguments", [])),
               "description": d.get("service", {}).get("description"), "start": self.svc_start.currentData(),
-              "stop_timeout": s.stop_timeout, "priority": "ABOVE_NORMAL_PRIORITY_CLASS"}
+              "stop_timeout": s.stop_timeout, "stop_method": s.stop_method, "priority": "ABOVE_NORMAL_PRIORITY_CLASS"}
         self.win.run_job(f"Creating the {name} service", lambda _: services.change([op]))
 
     def fix_wait(self):
         s = self.snap["service"]
-        op = {"op": "set_stop_wait", "name": s["name"], "nssm": s["nssm"], "seconds": self.server.stop_timeout}
+        op = {"op": "set_stop_wait", "name": s["name"], "nssm": s["nssm"], "seconds": self.server.stop_timeout,
+              "stop_method": self.server.stop_method}
         self.win.run_job("Changing the shutdown wait", lambda _: services.change([op]))
 
     def change_start(self):
@@ -640,8 +644,9 @@ class ServerPage(W.QWidget):
                 text += ("\n\nThe server is running on its own right now, not through the service. "
                          "Restart it to switch over.")
             self.svc_info.setText(text)
-            short = s["stop_wait"] < self.server.stop_timeout * 1000
-            self.wait_note.setText(f"NSSM gives this server {s['stop_wait'] / 1000:g} seconds to save and close before "
+            wait = s["stop_wait"][services.STOP_SETTINGS[self.server.stop_method]]
+            short = wait < self.server.stop_timeout * 1000
+            self.wait_note.setText(f"NSSM gives this server {wait / 1000:g} seconds to save and close before "
                                    "ending it by force. A longer wait protects your save. It applies from the next "
                                    "time the service starts, and stopping may then take that long.")
             self.wait_note.setVisible(short)
@@ -727,9 +732,9 @@ class ServerPage(W.QWidget):
 
     def start(self):
         service = self.snap["service"]
-        if service and service["start"] == "disabled" and not self.win.ask(
-                "Start a disabled service?", "Its startup type will change to Manual so it can run.",
-                "Set to Manual and start"):
+        enable = services.needs_enabling(service, self.win.last["services"]) if service else []
+        if enable and not self.win.ask("Start a disabled service?", services.enable_question(service, enable),
+                                       "Set to Manual and start"):
             return
         self.win.run_job(f"Starting {self.server.name}", lambda _: self.server.start())
 

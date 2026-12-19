@@ -438,7 +438,7 @@ class Definitions(unittest.TestCase):
     def test_all_load(self):
         loaded, errors = servers.load_servers()
         self.assertEqual(errors, [])
-        self.assertTrue({"windrose", "satisfactory", "palworld"} <= {s.id for s in loaded})
+        self.assertTrue({"windrose", "satisfactory", "palworld", "7_days_to_die", "core_keeper"} <= {s.id for s in loaded})
 
 
 class Services(unittest.TestCase):
@@ -465,6 +465,12 @@ class Services(unittest.TestCase):
         self.assertEqual(calls[0], ["nssm", "install", "T", "a.exe"])
         self.assertIn(["nssm", "set", "T", "AppStopMethodConsole", "60000"], calls)
         self.assertEqual(calls[-1], ["sc", "config", "T", "start=", "auto"])
+
+    def test_window_servers_get_the_window_wait(self):
+        calls = self.run_ops([{**self.OP, "stop_method": "window"}], ["missing"])
+        self.assertIn(["nssm", "set", "T", "AppStopMethodWindow", "60000"], calls)
+        op = {"op": "set_stop_wait", "name": "T", "nssm": "nssm", "seconds": 30, "stop_method": "window"}
+        self.assertEqual(self.run_ops([op], []), [["nssm", "set", "T", "AppStopMethodWindow", "30000"]])
 
     def test_install_leaves_existing_service_alone(self):
         self.assertEqual(self.run_ops([self.OP], ["stopped"]), ["A service called T already exists."])

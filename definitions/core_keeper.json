@@ -1,0 +1,73 @@
+{
+  "id": "core_keeper",
+  "name": "Core Keeper",
+  "install_dir": "D:\\Core Keeper",
+  "executable": "CoreKeeperServer.exe",
+  "start_script": "LaunchActual.bat",
+  "needs_script": true,
+  "edit_script": "LaunchActual.ps1",
+  "steam_app_id": 1963720,
+  "stop_method": "window",
+  "stop_timeout": 30,
+  "service": {
+    "name": "Core Keeper",
+    "description": "Core Keeper dedicated server",
+    "note": "Local System has its own Core Keeper saves, separate from the ones under your Windows account."
+  },
+  "log": {
+    "path": "CoreKeeperServerLog.txt",
+    "important": "^Version: |Started session|player .+ connected|quit request|game port|Listening on|[Ee]xception|^(?!.*(?:video|discord)).*[Ee]rror",
+    "ready": "Started session with Game ID",
+    "joined": "^\\[userid:\\d+\\] player (.+) connected islocalplayer=False",
+    "facts": [{"label": "Version at last start", "pattern": "^Version: (\\S+)"}]
+  },
+  "overview": [
+    {"label": "Server name", "config": "options", "template": "{worldname}"},
+    {"label": "Game ID", "config": "options", "template": "{gameid}", "when": "gameid", "copy": true},
+    {"label": "Listens on", "config": "options", "template": "{ip}:{port}", "when": "port"},
+    {"label": "Player limit", "config": "options", "template": "{maxplayers}"},
+    {"label": "Version at last start", "from_log": true}
+  ],
+  "configs": [
+    {
+      "id": "options",
+      "title": "Settings",
+      "format": "script_options",
+      "path": "LaunchActual.ps1",
+      "variable": "CoreKeeperArguments",
+      "intro": "These are the options in your start script, LaunchActual.ps1. Ones that aren't in it yet show the game's default, and are only added if you change them.",
+      "hidden": [["batchmode"], ["logfile"]],
+      "notices": [
+        {"key": "worldname", "pattern": "^'", "text": "The server's name is cut off at the first space, because the start script has single quotes around it. Type the full name on the Settings tab and save to fix it."}
+      ],
+      "sections": [
+        {
+          "title": "Server",
+          "fields": [
+            {"key": "worldname", "label": "Server name", "type": "text", "default": "Core Keeper Server"},
+            {"key": "maxplayers", "label": "Player limit", "type": "int", "min": 1, "max": 100, "default": 100},
+            {"key": "gameid", "label": "Game ID", "type": "text", "pattern": "|[A-NP-XZa-wz1-9]{28}", "pattern_help": "The Game ID has to be 28 letters and digits, without Y, y, x, 0 or O.", "default": "", "help": "What friends type in to join. Leave it empty for a new one at each start."},
+            {"key": "season", "label": "Season", "type": "choice", "options": [["-1", "By date"], ["0", "None"], ["1", "Easter"], ["2", "Halloween"], ["3", "Christmas"], ["4", "Valentine"], ["5", "Anniversary"], ["6", "Cherry blossom"]], "default": "-1"}
+          ]
+        },
+        {
+          "title": "World",
+          "fields": [
+            {"key": "world", "label": "World number", "type": "int", "min": 0, "max": 29, "default": 0, "help": "Each number is a separate world. A number you haven't used starts a new one."},
+            {"key": "worldmode", "label": "Mode", "type": "choice", "options": [["0", "Normal"], ["1", "Hard"], ["2", "Creative"], ["4", "Casual"]], "default": "0", "help": "A world can't be switched between Creative and the other modes."},
+            {"key": "worldseed", "label": "Seed for a new world", "type": "int", "min": 0, "max": 2147483647, "default": 0, "help": "0 picks a random one."},
+            {"key": "datapath", "label": "Save folder", "type": "text", "default": "", "help": "Leave it empty for the usual place: the profile of the account that runs the server. Changing this doesn't move your world."}
+          ]
+        },
+        {
+          "title": "Connection",
+          "fields": [
+            {"key": "port", "label": "Port for direct connections", "type": "int", "min": 0, "max": 65535, "default": 0, "omit": "0", "help": "0 connects players through Steam instead, with no port to open."},
+            {"key": "ip", "label": "Address to listen on", "type": "ip", "default": "", "help": "Only used with a port. Empty means all of this PC's addresses."},
+            {"key": "password", "label": "Password for direct connections", "type": "secret", "default": "", "help": "Only works in newer versions than 0.7.3, and only with a port. Those versions may make up a random one if this is empty."}
+          ]
+        }
+      ]
+    }
+  ]
+}

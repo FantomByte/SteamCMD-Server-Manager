@@ -1,0 +1,208 @@
+{
+  "id": "7_days_to_die",
+  "name": "7 Days to Die",
+  "install_dir": "D:\\7 Days to Die",
+  "executable": "7DaysToDieServer.exe",
+  "start_script": "7DaysServerStart.bat",
+  "needs_script": true,
+  "edit_script": "7DaysServerStart.bat",
+  "steam_app_id": 294420,
+  "branches": [
+    ["public", "Stable"],
+    ["latest_experimental", "Experimental"]
+  ],
+  "telnet": "7_days",
+  "stop_method": "window",
+  "stop_timeout": 60,
+  "service": {
+    "name": "7 Days to Die",
+    "create": false,
+    "note": "Creating this service here is turned off. 7 Days to Die keeps its worlds in a Windows user's profile, so the service has to run as that user. As Local System it would start a new world. Create it with NSSM and set your account on its Log on tab."
+  },
+  "folders": [
+    {"label": "Open saves", "path": "%APPDATA%\\7DaysToDie\\Saves"},
+    {"label": "Open mods", "path": "Mods"}
+  ],
+  "log": {
+    "path": "7DaysToDieServer_Data\\output_log_dedi*.txt",
+    "tidy": [
+      ["^\\d{4}-(\\d\\d)-(\\d\\d)T(\\d\\d:\\d\\d:\\d\\d) [\\d.]+ INF ", "\\1-\\2 \\3  "],
+      ["^\\d{4}-(\\d\\d)-(\\d\\d)T(\\d\\d:\\d\\d:\\d\\d) [\\d.]+ (WRN|ERR|EXC) ", "\\1-\\2 \\3  \\4 "]
+    ],
+    "important": "^\\S+ \\S+  (?:ERR|EXC|GMSG: |Version: |StartGame done|createWorld: |Preparing quit|World saved|Started Telnet|Error parsing)|^Error parsing|^Startup aborted",
+    "ready": " INF StartGame done",
+    "joined": " INF GMSG: Player '(.+)' joined the game",
+    "left": " INF GMSG: Player '(.+)' left the game",
+    "facts": [
+      {"label": "Version at last start", "pattern": " INF Version: (V \\S+ \\(b\\d+\\))"},
+      {"label": "World", "pattern": " INF createWorld: (.+), [^,]+, GameMode"}
+    ]
+  },
+  "overview": [
+    {"label": "Server name", "config": "settings", "template": "{ServerName}"},
+    {"label": "Port", "config": "settings", "template": "{ServerPort}"},
+    {"label": "Player limit", "config": "settings", "template": "{ServerMaxPlayerCount}"},
+    {"label": "Save", "config": "settings", "template": "{GameName}"},
+    {"label": "World", "from_log": true},
+    {"label": "Version at last start", "from_log": true}
+  ],
+  "configs": [
+    {
+      "id": "settings",
+      "title": "Settings",
+      "format": "xml_properties",
+      "path": "myserverconfig.xml",
+      "defaults_from": "serverconfig.xml",
+      "intro": "Settings that aren't in your file yet show the game's default. They're only added to it if you change them.",
+      "hidden": [["GameMode"]],
+      "notices": [
+        {"key": "GameDifficulty", "replaced_by": "SandboxCode", "text": "Your settings file is from before version 3. Difficulty, loot, blood moons and similar settings now come from one sandbox code. Your file doesn't have one, so the server would use the game's defaults for them. See Sandbox code on the Settings tab."}
+      ],
+      "sections": [
+        {
+          "title": "Server",
+          "fields": [
+            {"key": "ServerName", "label": "Server name", "type": "text"},
+            {"key": "ServerDescription", "label": "Description", "type": "text"},
+            {"key": "ServerWebsiteURL", "label": "Website", "type": "text"},
+            {"key": "ServerPassword", "label": "Password to join", "type": "secret"},
+            {"key": "ServerLoginConfirmationText", "label": "Message players must accept to join", "type": "text"},
+            {"key": "Region", "label": "Region", "type": "choice", "options": [["NorthAmericaEast", "North America East"], ["NorthAmericaWest", "North America West"], ["CentralAmerica", "Central America"], ["SouthAmerica", "South America"], ["Europe", "Europe"], ["Russia", "Russia"], ["Asia", "Asia"], ["MiddleEast", "Middle East"], ["Africa", "Africa"], ["Oceania", "Oceania"]]},
+            {"key": "Language", "label": "Language", "type": "text", "help": "In English, such as German rather than Deutsch."},
+            {"key": "ServerVisibility", "label": "Shown in the server list", "type": "choice", "options": [["2", "To everyone"], ["1", "Only to friends"], ["0", "Not listed"]]}
+          ]
+        },
+        {
+          "title": "World",
+          "fields": [
+            {"key": "GameName", "label": "Save name", "type": "text", "pattern": "[A-Za-z0-9_\\-. ]+", "pattern_help": "The save name can only have letters, digits, spaces and _ - .", "help": "Changing this or the world starts a different save. The old one stays on disk."},
+            {"key": "GameWorld", "label": "World", "type": "text", "help": "RWG makes a random world from the seed and size below. Otherwise a world's name, such as Navezgane or Pregen08k01."},
+            {"key": "WorldGenSeed", "label": "Random world seed", "type": "text"},
+            {"key": "WorldGenSize", "label": "Random world size", "type": "choice", "options": [["6144", "6144 (small)"], ["8192", "8192 (medium)"], ["10240", "10240 (large)"]]}
+          ]
+        },
+        {
+          "title": "Difficulty, loot and zombies",
+          "fields": [
+            {"key": "SandboxCode", "label": "Sandbox code", "type": "text", "pattern": "[A-Za-z0-9+/=_\\-]*", "pattern_help": "The sandbox code can't have spaces or punctuation.", "help": "To make one, start a new game in 7 Days to Die, open the sandbox options, set them as you like and copy the code. Until you change it, this shows the game's default (Adventurer). Needs version 3 or later."}
+          ]
+        },
+        {
+          "title": "Old settings the game no longer reads",
+          "intro": "Version 3 replaced these with the sandbox code. They're shown so you can set the same values in the game and copy the new code.",
+          "fields": [
+            {"key": "GameDifficulty", "label": "Difficulty (0 to 5)", "type": "readonly", "optional": true},
+            {"key": "XPMultiplier", "label": "XP (%)", "type": "readonly", "optional": true},
+            {"key": "BlockDamagePlayer", "label": "Player block damage (%)", "type": "readonly", "optional": true},
+            {"key": "BlockDamageAI", "label": "Zombie block damage (%)", "type": "readonly", "optional": true},
+            {"key": "BlockDamageAIBM", "label": "Zombie block damage, blood moon (%)", "type": "readonly", "optional": true},
+            {"key": "DayNightLength", "label": "Minutes per game day", "type": "readonly", "optional": true},
+            {"key": "DayLightLength", "label": "Daylight hours", "type": "readonly", "optional": true},
+            {"key": "BiomeProgression", "label": "Biome progression", "type": "readonly", "optional": true},
+            {"key": "StormFreq", "label": "Storms (%)", "type": "readonly", "optional": true},
+            {"key": "DeathPenalty", "label": "Death penalty (0 none, 1 XP, 2 injured, 3 permanent)", "type": "readonly", "optional": true},
+            {"key": "DropOnDeath", "label": "Drop on death (0 nothing, 1 everything, 2 toolbelt, 3 backpack, 4 delete all)", "type": "readonly", "optional": true},
+            {"key": "DropOnQuit", "label": "Drop on quit (0 nothing, 1 everything, 2 toolbelt, 3 backpack)", "type": "readonly", "optional": true},
+            {"key": "JarRefund", "label": "Empty jars returned (%)", "type": "readonly", "optional": true},
+            {"key": "LootAbundance", "label": "Loot (%)", "type": "readonly", "optional": true},
+            {"key": "LootRespawnDays", "label": "Loot respawn (days)", "type": "readonly", "optional": true},
+            {"key": "AirDropFrequency", "label": "Air drops every (game hours)", "type": "readonly", "optional": true},
+            {"key": "AirDropMarker", "label": "Air drops marked on the map", "type": "readonly", "optional": true},
+            {"key": "QuestProgressionDailyLimit", "label": "Quests per day that count", "type": "readonly", "optional": true},
+            {"key": "EnemySpawnMode", "label": "Enemies spawn", "type": "readonly", "optional": true},
+            {"key": "EnemyDifficulty", "label": "Enemies (0 normal, 1 feral)", "type": "readonly", "optional": true},
+            {"key": "ZombieFeralSense", "label": "Feral sense (0 off, 1 day, 2 night, 3 all)", "type": "readonly", "optional": true},
+            {"key": "ZombieMove", "label": "Zombie speed, day (0 walk to 4 nightmare)", "type": "readonly", "optional": true},
+            {"key": "ZombieMoveNight", "label": "Zombie speed, night", "type": "readonly", "optional": true},
+            {"key": "ZombieFeralMove", "label": "Feral speed", "type": "readonly", "optional": true},
+            {"key": "ZombieBMMove", "label": "Blood moon speed", "type": "readonly", "optional": true},
+            {"key": "AISmellMode", "label": "Smell (0 off to 5 nightmare)", "type": "readonly", "optional": true},
+            {"key": "BloodMoonFrequency", "label": "Blood moon every (days)", "type": "readonly", "optional": true},
+            {"key": "BloodMoonRange", "label": "Blood moon varies by (days)", "type": "readonly", "optional": true},
+            {"key": "BloodMoonWarning", "label": "Blood moon warning (hour)", "type": "readonly", "optional": true},
+            {"key": "BloodMoonEnemyCount", "label": "Blood moon zombies per player", "type": "readonly", "optional": true}
+          ]
+        },
+        {
+          "title": "Players",
+          "fields": [
+            {"key": "ServerMaxPlayerCount", "label": "Player limit", "type": "int", "min": 1, "max": 64},
+            {"key": "ServerReservedSlots", "label": "Reserved slots", "type": "int", "min": 0, "max": 64},
+            {"key": "ServerReservedSlotsPermission", "label": "Permission level for reserved slots", "type": "int", "min": 0, "max": 1000, "help": "Lower numbers are more powerful. 0 is a full admin."},
+            {"key": "ServerAdminSlots", "label": "Extra slots for admins", "type": "int", "min": 0, "max": 64},
+            {"key": "ServerAdminSlotsPermission", "label": "Permission level for admin slots", "type": "int", "min": 0, "max": 1000},
+            {"key": "PlayerKillingMode", "label": "Players can kill", "type": "choice", "options": [["0", "Nobody"], ["1", "Allies only"], ["2", "Strangers only"], ["3", "Everyone"]]},
+            {"key": "PartySharedKillRange", "label": "Distance for shared party XP", "type": "int", "min": 0, "max": 1000000},
+            {"key": "PlayerSafeZoneLevel", "label": "New-player protection up to level", "type": "int", "min": 0, "max": 300},
+            {"key": "PlayerSafeZoneHours", "label": "New-player protection lasts (game hours)", "type": "int", "min": 0, "max": 10000},
+            {"key": "AllowSpawnNearFriend", "label": "New players can start near a friend", "type": "choice", "options": [["0", "No"], ["1", "Always"], ["2", "Only in the forest"]]},
+            {"key": "CameraRestrictionMode", "label": "Camera", "type": "choice", "options": [["0", "Players choose"], ["1", "First person only"], ["2", "Third person only"]]},
+            {"key": "PersistentPlayerProfiles", "label": "Players keep the same character profile", "type": "bool"},
+            {"key": "BuildCreate", "label": "Cheat mode", "type": "bool"}
+          ]
+        },
+        {
+          "title": "Land claims and bedrolls",
+          "fields": [
+            {"key": "LandClaimCount", "label": "Claims per player", "type": "int", "min": 0, "max": 1000},
+            {"key": "LandClaimSize", "label": "Claim size (blocks)", "type": "int", "min": 1, "max": 1000},
+            {"key": "LandClaimDeadZone", "label": "Distance between claims (blocks)", "type": "int", "min": 0, "max": 1000},
+            {"key": "LandClaimExpiryTime", "label": "Claims expire after (days offline)", "type": "int", "min": 0, "max": 10000},
+            {"key": "LandClaimDecayMode", "label": "Claim protection fades", "type": "choice", "options": [["0", "Slowly"], ["1", "Quickly"], ["2", "Not until it expires"]]},
+            {"key": "LandClaimOnlineDurabilityModifier", "label": "Block strength, owner online", "type": "int", "min": 0, "max": 1000, "help": "0 means claimed blocks can't be damaged."},
+            {"key": "LandClaimOfflineDurabilityModifier", "label": "Block strength, owner offline", "type": "int", "min": 0, "max": 1000, "help": "0 means claimed blocks can't be damaged."},
+            {"key": "LandClaimOfflineDelay", "label": "Minutes until the owner counts as offline", "type": "int", "min": 0, "max": 100000},
+            {"key": "BedrollDeadZoneSize", "label": "No zombies near a bedroll (blocks)", "type": "int", "min": 0, "max": 1000},
+            {"key": "BedrollExpiryTime", "label": "Bedrolls expire after (days offline)", "type": "int", "min": 0, "max": 10000}
+          ]
+        },
+        {
+          "title": "Network and remote control",
+          "fields": [
+            {"key": "ServerPort", "label": "Port", "type": "int", "min": 1, "max": 65535},
+            {"key": "ServerDisabledNetworkProtocols", "label": "Turned-off connection types", "type": "text", "help": "LiteNetLib or SteamNetworking, separated by a comma. The game suggests turning SteamNetworking off when your ports are forwarded."},
+            {"key": "ServerMaxWorldTransferSpeedKiBs", "label": "World download speed (KiB/s)", "type": "int", "min": 64, "max": 1300},
+            {"key": "TelnetEnabled", "label": "Telnet", "type": "bool", "help": "Lets this app ask the server to save and close. Don't forward its port on your router."},
+            {"key": "TelnetPort", "label": "Telnet port", "type": "int", "min": 1, "max": 65535},
+            {"key": "TelnetPassword", "label": "Telnet password", "type": "secret", "help": "Without one, only this PC can connect."},
+            {"key": "TelnetFailedLoginLimit", "label": "Wrong telnet passwords allowed", "type": "int", "min": 0, "max": 1000},
+            {"key": "TelnetFailedLoginsBlocktime", "label": "Telnet block after that (seconds)", "type": "int", "min": 0, "max": 1000000},
+            {"key": "WebDashboardEnabled", "label": "Web dashboard", "type": "bool"},
+            {"key": "WebDashboardPort", "label": "Web dashboard port", "type": "int", "min": 1, "max": 65535},
+            {"key": "WebDashboardUrl", "label": "Web dashboard address", "type": "text", "help": "Only needed behind a reverse proxy."},
+            {"key": "EnableMapRendering", "label": "Draw the map for the web dashboard", "type": "bool"}
+          ]
+        },
+        {
+          "title": "Access and cheating",
+          "fields": [
+            {"key": "EACEnabled", "label": "Easy Anti-Cheat", "type": "bool", "help": "Mods that contain code usually need this off."},
+            {"key": "ServerAllowCrossplay", "label": "Crossplay", "type": "bool"},
+            {"key": "IgnoreEOSSanctions", "label": "Let in players sanctioned by Epic", "type": "bool"},
+            {"key": "HideCommandExecutionLog", "label": "Hide commands from", "type": "choice", "options": [["0", "Nobody"], ["1", "Telnet and the control panel"], ["2", "Those and players"], ["3", "Everyone"]]},
+            {"key": "AdminFileName", "label": "Admin list file", "type": "text"},
+            {"key": "TwitchServerPermission", "label": "Permission level for Twitch", "type": "int", "min": 0, "max": 1000},
+            {"key": "TwitchBloodMoonAllowed", "label": "Twitch actions during a blood moon", "type": "bool"}
+          ]
+        },
+        {
+          "title": "Performance and storage",
+          "fields": [
+            {"key": "MaxSpawnedZombies", "label": "Zombies on the whole map", "type": "int", "min": 0, "max": 1000, "help": "Higher numbers slow the server a lot."},
+            {"key": "MaxSpawnedAnimals", "label": "Animals on the whole map", "type": "int", "min": 0, "max": 1000},
+            {"key": "ServerMaxAllowedViewDistance", "label": "View distance limit", "type": "int", "min": 6, "max": 12},
+            {"key": "MaxQueuedMeshLayers", "label": "Map pieces built at once", "type": "int", "min": 1, "max": 100000},
+            {"key": "MaxChunkAge", "label": "Reset unvisited areas after (game days)", "type": "int", "min": -1, "max": 1000000, "help": "-1 never resets them."},
+            {"key": "SaveDataLimit", "label": "Save size limit (MB)", "type": "int", "min": -1, "max": 100000000, "help": "-1 is no limit. At the limit, the game may reset areas to free up space."},
+            {"key": "MaxUncoveredMapChunksPerPlayer", "label": "Map each player can uncover (chunks)", "type": "int", "min": 0, "max": 100000000},
+            {"key": "DynamicMeshEnabled", "label": "Show distant player buildings", "type": "bool"},
+            {"key": "DynamicMeshLandClaimOnly", "label": "Only those in land claims", "type": "bool"},
+            {"key": "DynamicMeshLandClaimBuffer", "label": "Distance around claims (chunks)", "type": "int", "min": 0, "max": 100},
+            {"key": "DynamicMeshMaxItemCache", "label": "Building pieces processed at once", "type": "int", "min": 1, "max": 100},
+            {"key": "TerminalWindowEnabled", "label": "Show a console window", "type": "bool"}
+          ]
+        }
+      ]
+    }
+  ]
+}
