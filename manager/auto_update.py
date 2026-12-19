@@ -10,7 +10,7 @@ import sys
 import time
 from xml.sax.saxutils import escape
 
-from . import paths, services, settings, steamcmd
+from . import paths, services, settings, steamcmd, ue4ss
 from .servers import ServerError, load_games, load_servers
 
 HISTORY = os.path.join(paths.DATA, "update-history.txt")
@@ -49,6 +49,24 @@ def update(server, newest, report):
     server.update_and_restart(steamcmd.find(), False, report, branch, newest)
 
 
+def update_mods(server, release, report):
+    """Updates UE4SS if it's due. The game's own update has worked by now, so a problem here is only noted."""
+    if release:
+        try:
+            server.while_stopped(lambda: ue4ss.install(server, release, report), report)
+            record(f"{server.name}: UE4SS updated to {release.version}")
+        except Exception as e:
+            record(f"{server.name}: UE4SS not updated. {e}")
+
+
+def mods_due(server):
+    try:
+        return ue4ss.due(server)
+    except Exception as e:
+        record(f"{server.name}: couldn't check UE4SS. {e}")
+        return None
+
+
 def update_all(servers, newest, report):
     """Updates one after the other. One that fails doesn't stop the rest."""
     failed = []
@@ -57,6 +75,7 @@ def update_all(servers, newest, report):
         try:
             update(s, newest[s.id], report)
             record(f"{s.name}: updated to build {s.installed_build()['build']}")
+            update_mods(s, mods_due(s), report)
         except Exception as e:
             record(f"{s.name}: not updated. {e}")
             failed.append(f"{s.name}: {e}")
@@ -155,13 +174,11 @@ def _patiently(work, seconds):
             time.sleep(30)
 
 
-def _update_unattended(server, newest):
+def _allowed(server):
+    """Nobody is there to answer Windows' permission prompt."""
     active = server.find_service(services.list_services())
     if active and active["status"] != "stopped" and not services.is_admin():
         raise ServerError("It runs as a service, and this account isn't allowed to stop it.")
-    before = server.installed_build()["build"]
-    _patiently(lambda: update(server, newest, lambda _: None), STEAM_WAIT)
-    return before
 
 
 def run_scheduled():
@@ -181,7 +198,8 @@ def run_scheduled():
     for s in waiting:
         if s.id not in newest:
             record(f"{s.name}: couldn't tell which build is the latest.")
-    waiting = [s for s in waiting if is_old(s, newest.get(s.id))]
+    mods = {s.id: mods_due(s) for s in waiting}
+    waiting = [s for s in waiting if is_old(s, newest.get(s.id)) or mods[s.id]]
     if not waiting:
         record("Checked for updates. Nothing new.")
     end, told, failed = time.time() + PLAYER_WAIT, set(), False
@@ -199,8 +217,12 @@ def run_scheduled():
                 if online:
                     record(f"{s.name}: not updated, because people were still playing. It's tried again next time.")
                     continue
-                before = _update_unattended(s, newest[s.id])
-                record(f"{s.name}: updated from build {before} to {s.installed_build()['build']}.")
+                _allowed(s)
+                if is_old(s, newest.get(s.id)):
+                    before = s.installed_build()["build"]
+                    _patiently(lambda: update(s, newest[s.id], lambda _: None), STEAM_WAIT)
+                    record(f"{s.name}: updated from build {before} to {s.installed_build()['build']}.")
+                update_mods(s, mods[s.id], lambda _: None)
             except Exception as e:
                 failed = True
                 record(f"{s.name}: not updated. {e}")

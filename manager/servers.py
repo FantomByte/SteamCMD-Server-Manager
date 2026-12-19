@@ -270,11 +270,14 @@ class Server:
         common = os.path.dirname(self.dir)
         return [os.path.basename(p).lower() for p in (os.path.dirname(common), common)] == ["steamapps", "common"]
 
-    def installed_build(self):
+    def _steam_record(self):
+        """The file where SteamCMD keeps which build is installed."""
         place = os.path.dirname(os.path.dirname(self.dir)) if self.in_steam else os.path.join(self.dir, "steamapps")
-        path = os.path.join(place, f"appmanifest_{self.d.get('steam_app_id')}.acf")
+        return os.path.join(place, f"appmanifest_{self.d.get('steam_app_id')}.acf")
+
+    def installed_build(self):
         try:
-            with open(path, encoding="utf-8", errors="replace") as f:
+            with open(self._steam_record(), encoding="utf-8", errors="replace") as f:
                 found = dict(re.findall(r'"(buildid|LastUpdated|BetaKey)"\s+"([^"]*)"', f.read()))
             return {"build": found.get("buildid"), "updated": int(found.get("LastUpdated", 0)),
                     "branch": found.get("BetaKey") or "public"}
@@ -414,14 +417,12 @@ class Server:
         """Stops the server if it's running, and starts it again afterwards even if the update fails. If it doesn't end up
         at the expected build, it's tried once more with a check of all files, which gets past most problems."""
         steamcmd.check_free()  # before stopping anything
-        was_running = bool(self.process())
-        if was_running:
-            report("Stopping the server…")
-            self.stop()
+
         def arrived():
             have = self.installed_build()
             return not expected or bool(have) and have["build"] == expected
-        try:
+
+        def work():
             try:
                 self.update(exe, validate, report, branch)
                 again = not arrived()
@@ -434,6 +435,16 @@ class Server:
                 self.update(exe, True, report, branch)
             if not arrived():
                 raise ServerError("SteamCMD finished, but the server is still on the old build.")
+        self.while_stopped(work, report)
+
+    def while_stopped(self, work, report):
+        """Stops the server if it's running, does the work, and starts it again even if that failed."""
+        was_running = bool(self.process())
+        if was_running:
+            report("Stopping the server…")
+            self.stop()
+        try:
+            work()
         finally:
             if was_running and os.path.isfile(self.exe):
                 report("Starting the server…")
@@ -442,8 +453,32 @@ class Server:
     def update(self, exe, validate, report, branch=None, progress=None):
         if self.process():
             raise ServerError("Stop the server before updating.")
-        app = str(self.d["steam_app_id"])
-        args = ["+force_install_dir", self.dir, "+login", "anonymous", "+app_update", app]
+        lines = self._app_update(exe, validate, report, branch, progress)
+        # SteamCMD needs the file list of the installed build to see what changed. Steam no longer gives out the ones of
+        # old builds, so then it has to forget what's installed and compare the files themselves.
+        record = self._steam_record()
+        if not self._succeeded(lines) and any("state is 0x6 " in line for line in lines) and os.path.isfile(record):
+            report("Steam no longer has the details of the installed build. Comparing all files instead…")
+            have = self.installed_build()["branch"]
+            aside = record + ".old"
+            os.replace(record, aside)
+            try:
+                lines = self._app_update(exe, True, report, branch or (have if have != "public" else None), progress)
+            finally:
+                if self._succeeded(lines):
+                    os.remove(aside)
+                else:
+                    os.replace(aside, record)
+        if not self._succeeded(lines):
+            said = next((line.strip() for line in reversed(lines) if line.strip().upper().startswith("ERROR")), "")
+            raise ServerError(f"SteamCMD didn't report success. {said or 'Its output has the details.'}")
+
+    def _succeeded(self, lines):
+        return any(f"Success! App '{self.d['steam_app_id']}'" in line for line in lines)
+
+    def _app_update(self, exe, validate, report, branch, progress):
+        """Runs SteamCMD and returns what it said."""
+        args = ["+force_install_dir", self.dir, "+login", "anonymous", "+app_update", str(self.d["steam_app_id"])]
         args += ["-beta", branch] if branch else []
         args += (["validate"] if validate else []) + ["+quit"]
         for _ in range(2):
@@ -455,9 +490,7 @@ class Server:
             steamcmd.run(exe, args, watch, progress)
             if not any("(Missing configuration)" in line for line in lines):
                 break  # a freshly installed SteamCMD often fails that way the first time
-        if not any(f"Success! App '{app}'" in line for line in lines):
-            said = next((line.strip() for line in reversed(lines) if line.strip().upper().startswith("ERROR")), "")
-            raise ServerError(f"SteamCMD didn't report success. {said or 'Its output has the details.'}")
+        return lines
 
 
 def send_ctrl_c(pid):

@@ -1,21 +1,19 @@
-**The app can now check for game updates and install them on a schedule.** The new **Game updates** page shows each server's
-installed and latest build. The app checks with Steam when it opens and every 6 hours, and asks you about each new one.
+**Game updates that failed with `state is 0x6` now work.** This could happen to a server that hadn't been updated for a long
+time. The app now has SteamCMD compare the server's files instead, so you don't have to delete anything.
 
-- Tick the servers to update automatically, and choose a day and time. It works while the app is closed, as long as you're
-  signed in to Windows, and can wait for people to stop playing
-- The **Update** button checks for a new build first, and shows who's online before you confirm
-- A server that was running is started again even if its update fails
-- Worlds aren't backed up before an update, so keep your own backups
+**UE4SS for Palworld**
 
-**Core Keeper 1.3**
+Palworld has a new **UE4SS** tab for the [mod loader](https://github.com/Okaetsu/RE-UE4SS):
 
-- Shows the right Game ID for servers with a port, and the address to join
-- New settings: guest mode, who can join, Lunar New Year, text seeds, and adding newer content to older worlds
-- The password for direct connections is hidden in the Log tab
+- Install or update it with one click. The download is checked before it's used
+- Your mods, which ones are on, and your settings are kept, and what was there is backed up first
+- Turn it off if a mod stops the server from starting
+- It can be updated along with the game, also on the schedule. This is off until you tick it
 
-The app also tells you if a server's start script has gone missing, for example after a clean install.
+A new version of UE4SS or Palworld can break mods until their makers update them. The app names the mods most likely to be
+affected before you update.
 
-**To update from 1.1.0,** click the button at the bottom left of the app. If it doesn't find this version, download
+**To update from 1.2.0,** click the button at the bottom left of the app. If it doesn't find this version, download
 `SteamCMD-Server-Manager.exe` below and replace your copy. Your servers and settings are kept.
 
 The app isn't code-signed, so Windows may warn about it the first time. To open it anyway, click **More info**, then

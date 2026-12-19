@@ -49,6 +49,16 @@ scheduled task, so it works while the app is closed, but only while you're signe
 administrator, because services can't be stopped without that. Servers that were running are restarted. What happened is
 listed under **History** and in `update-history.txt`, next to your server list. Worlds aren't backed up first.
 
+If a server hasn't been updated for a long time, Steam may no longer have the details SteamCMD needs (`state is 0x6`). The
+app then has it compare the files themselves instead. Don't delete a server's folder to get past this, as many games keep
+their worlds in it.
+
+### UE4SS for Palworld
+
+The **UE4SS** tab installs and updates the [Palworld edition of UE4SS](https://github.com/Okaetsu/RE-UE4SS), which loads
+script mods, and can turn it off if a mod stops the server from starting. Your mods and settings are kept, and what was
+there is copied to the server's backups first. It can also be updated along with the game.
+
 ## Good to know
 
 - Closing the app doesn't stop any server.

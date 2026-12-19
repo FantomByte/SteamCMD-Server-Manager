@@ -17,6 +17,7 @@ from .api_page import ApiPage
 from .config_form import ConfigForm
 from .servers import BASE, load_games, load_servers, make_server
 from .steamcmd_page import SteamCmdPage
+from .ue4ss_page import Ue4ssPage
 from .update_dialog import UpdateButton
 from .updates_page import UpdatesPage
 
@@ -420,6 +421,9 @@ class ServerPage(W.QWidget):
             self.tabs.addTab(self.api_page, "In-game settings")
         if server.log:
             self.tabs.addTab(self._log(), "Log")
+        self.ue4ss_page = Ue4ssPage(window, server, self) if server.d.get("ue4ss") else None
+        if self.ue4ss_page:
+            self.tabs.addTab(self.ue4ss_page, "UE4SS")
         self.tabs.addTab(self._service(), "Service")
         if server.d.get("steam_app_id"):
             self.tabs.addTab(self._update(), "Update")
@@ -850,6 +854,8 @@ class ServerPage(W.QWidget):
             f.set_state(snap["running"], bool(self.win.job))
         if self.api_page:
             self.api_page.set_state(snap["api"], bool(self.win.job))
+        if self.ue4ss_page and (self.ue4ss_page.isVisible() or not self.win.job):
+            self.ue4ss_page.refresh()
         if self.server.d.get("steam_app_id"):
             b = snap["build"]
             when = datetime.datetime.fromtimestamp(b["updated"]).strftime("%d %B %Y, %H:%M") if b else ""

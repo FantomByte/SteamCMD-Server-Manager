@@ -13,6 +13,12 @@
   "after_install": "It has no password yet, so set one on the Settings tab if you want it. For players outside your network, forward port 8211 (UDP) on your router.",
   "steam_app_id": 2394010,
   "player_api": "palworld",
+  "ue4ss": {
+    "folder": "Pal\\Binaries\\Win64",
+    "repo": "Okaetsu/RE-UE4SS",
+    "asset": "UE4SS-Palworld(?!.*[Dd]ev).*\\.zip",
+    "settings": {"bUseUObjectArrayCache": "false", "GuiConsoleEnabled": "0", "GuiConsoleVisible": "0"}
+  },
   "stop_timeout": 30,
   "service": {
     "name": "Palworld",

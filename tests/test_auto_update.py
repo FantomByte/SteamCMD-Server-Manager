@@ -121,6 +121,41 @@ class Restarting(unittest.TestCase):
             self.assertEqual((worked, [c[0][1] for c in update.call_args_list]), (works, [False, True][:len(results)]))
 
 
+class ForgottenBuild(Base):
+    """Steam refuses the file list of an old installed build."""
+    def update(self, *answers):
+        s = self.server("a", branch="beta")
+        del s.update_and_restart
+        record, calls = os.path.join(s.dir, "steamapps", "appmanifest_10.acf"), []
+
+        def run(exe, args, report, progress):
+            calls.append((args, os.path.exists(record)))
+            answer = answers[len(calls) - 1]
+            if answer.startswith("Success") and not os.path.exists(record):
+                self.set_build(s.dir, "200", "beta")
+            report(answer)
+        with mock.patch.object(steamcmd, "run", side_effect=run), mock.patch.object(s, "process", return_value=None):
+            try:
+                s.update("x", False, lambda _: None)
+            except servers.ServerError:
+                calls.append("failed")
+        return calls, s.installed_build()["build"], os.listdir(os.path.dirname(record))
+
+    def test_compares_the_files_instead(self):
+        calls, build, files = self.update("Error! App '10' state is 0x6 after update job.", "Success! App '10' fully installed.")
+        self.assertEqual([there for _, there in calls], [True, False])
+        self.assertTrue({"validate", "-beta", "beta"} <= set(calls[1][0]))
+        self.assertEqual((build, files), ("200", ["appmanifest_10.acf"]))
+
+    def test_puts_the_record_back_if_that_fails_too(self):
+        calls, build, files = self.update(*["Error! App '10' state is 0x6 after update job."] * 2)
+        self.assertEqual((len(calls), calls[2], build, files), (3, "failed", "100", ["appmanifest_10.acf"]))
+
+    def test_other_errors_leave_it_alone(self):
+        calls, _, _ = self.update("Error! App '10' state is 0x202 after update job.")
+        self.assertEqual((len(calls), calls[1]), (2, "failed"))
+
+
 class Schedule(Base):
     PLAN = {"on": True, "day": None, "time": "04:30", "wait": True, "servers": ["a"]}
 
