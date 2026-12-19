@@ -13,7 +13,7 @@ from ctypes import wintypes
 
 import psutil
 
-from . import settings
+from . import paths, settings
 
 NO_WINDOW = 0x08000000
 ROOT = r"SYSTEM\CurrentControlSet\Services"
@@ -140,8 +140,7 @@ def type_in_console(pid, text):
 
 
 def run_typing(pid, text):
-    r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                                                     "main.pyw"), "--type", str(pid), text],
+    r = subprocess.run([sys.executable, *paths.arguments("--type", str(pid), text)],
                        creationflags=NO_WINDOW, stdin=subprocess.DEVNULL)
     return r.returncode == 0
 
@@ -258,13 +257,19 @@ class _ExecInfo(ctypes.Structure):
 
 
 def run_elevated(args, wait=True):
-    """Start this Python as administrator. Windows shows its permission prompt."""
+    """Start this app as administrator, with these arguments. Windows shows its permission prompt."""
     info = _ExecInfo(cbSize=ctypes.sizeof(_ExecInfo), fMask=0x40, lpVerb="runas", lpFile=sys.executable,
-                     lpParameters=subprocess.list2cmdline(args), nShow=0 if wait else 1)
+                     lpParameters=subprocess.list2cmdline(paths.arguments(*args)), nShow=0 if wait else 1)
     shell32 = ctypes.WinDLL("shell32", use_last_error=True)
     shell32.ShellExecuteExW.argtypes = [ctypes.POINTER(_ExecInfo)]
-    if not shell32.ShellExecuteExW(ctypes.byref(info)):
-        if ctypes.get_last_error() == 1223:
+    os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"  # the new one outlives this one, so it can't share its files
+    try:
+        started = shell32.ShellExecuteExW(ctypes.byref(info))
+        error = ctypes.get_last_error()
+    finally:
+        del os.environ["PYINSTALLER_RESET_ENVIRONMENT"]
+    if not started:
+        if error == 1223:
             raise Cancelled("Windows permission was declined, so nothing was changed.")
         raise ServiceError("Couldn't ask Windows for administrator permission.")
     kernel32 = ctypes.WinDLL("kernel32")
@@ -282,9 +287,8 @@ def change(ops):
     fd, result = tempfile.mkstemp(suffix=".json")
     os.close(fd)
     try:
-        main = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "main.pyw")
         payload = base64.urlsafe_b64encode(json.dumps(ops).encode()).decode()
-        run_elevated([main, "--service-ops", payload, result])
+        run_elevated(["--service-ops", payload, result])
         with open(result, encoding="utf-8") as f:
             text = f.read()
         if not text:

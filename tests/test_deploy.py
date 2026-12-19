@@ -11,7 +11,7 @@ from unittest import mock
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BASE)
-from manager import deploy, servers, services, settings, steamcmd  # noqa: E402
+from manager import deploy, paths, servers, services, settings, steamcmd  # noqa: E402
 
 GAMES = servers.load_games()[0]
 
@@ -67,6 +67,22 @@ class Settings(Case):
             self.assertNotIn("install_dir", g)
             s = servers.make_server(g, self.entry(g["id"]))
             self.assertNotIn("{$", json.dumps(s.d))
+
+
+class Paths(Case):
+    def test_where_the_exe_keeps_its_data(self):
+        exe, local = os.path.join(self.dir, "app", "x.exe"), os.path.join(self.dir, "local")
+        self.assertEqual(paths.data_folder(exe, local), os.path.join(local, paths.NAME))
+        self.put("app\\settings.json", "{}")
+        self.assertEqual(paths.data_folder(exe, local), os.path.join(self.dir, "app"))
+
+    def test_started_programs_do_not_see_the_apps_libraries(self):
+        env = {"PATH": r"C:\a;C:\T\_MEI1\Qt5\bin;C:\b", "QT_PLUGIN_PATH": r"C:\t\_mei1\plugins", "QT_SCALE_FACTOR": "2",
+               "OTHER": r"C:\T\_MEI1"}
+        with mock.patch.object(paths, "FROZEN", True), mock.patch.object(paths, "APP", r"C:\T\_MEI1"), \
+                mock.patch.dict(os.environ, env, clear=True):
+            paths.leave_children_alone()
+            self.assertEqual(dict(os.environ), {"PATH": r"C:\a;C:\b", "QT_SCALE_FACTOR": "2", "OTHER": r"C:\T\_MEI1"})
 
 
 class Existing(Case):

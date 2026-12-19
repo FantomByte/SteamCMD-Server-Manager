@@ -12,7 +12,7 @@ import time
 
 import psutil
 
-from . import services, settings, steamcmd
+from . import paths, services, settings, steamcmd
 from .configs import ConfigError, ConfigFile, get_path
 from .palworld_api import PalworldApi
 from .satisfactory_api import SatisfactoryApi
@@ -20,7 +20,7 @@ from .sevendays_telnet import SevenDaysTelnet
 
 NO_WINDOW = 0x08000000
 ABOVE_NORMAL = 0x00008000
-BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE = paths.DATA
 
 
 class ServerError(Exception):
@@ -371,7 +371,7 @@ class Server:
                                   "this app as administrator, or close the server yourself.")
             return self._wait_for_exit(p)
         # Same as pressing Ctrl+C in the server's window, which lets it save before closing.
-        r = subprocess.run([sys.executable, os.path.join(BASE, "main.pyw"), "--ctrl-c", str(p.pid)],
+        r = subprocess.run([sys.executable, *paths.arguments("--ctrl-c", str(p.pid))],
                            creationflags=NO_WINDOW, stdin=subprocess.DEVNULL)
         if r.returncode:
             raise ServerError(f"Couldn't reach {self.name}'s window to stop it safely. If it was started as "
@@ -424,9 +424,10 @@ def send_ctrl_c(pid):
 
 
 def load_games():
-    """({game id: definition}, [errors])."""
+    """({game id: definition}, [errors]). The .exe has definitions inside, and also reads any next to its data."""
     games, errors = {}, []
-    for path in sorted(glob.glob(os.path.join(BASE, "definitions", "*.json"))):
+    for path in [p for folder in dict.fromkeys((paths.APP, paths.DATA))
+                 for p in sorted(glob.glob(os.path.join(folder, "definitions", "*.json")))]:
         try:
             with open(path, encoding="utf-8") as f:
                 game = json.load(f)

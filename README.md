@@ -7,8 +7,14 @@ Space Engineers, StarRupture, Valheim, V Rising and Terraria so far. Other games
 
 ## Setup
 
-1. Install Python 3.12, then run `py -3.12 -m pip install -r requirements.txt` in this folder.
-2. Double-click `Server Manager.bat`. The first time, it opens the **Add a server** page.
+Download `SteamCMD-Server-Manager.exe` from the
+[latest release](https://github.com/FantomByte/SteamCMD-Server-Manager/releases/latest), put it anywhere and open it. The
+first time, it opens the **Add a server** page. The app isn't code-signed, so Windows may warn about it: click
+**More info**, then **Run anyway**.
+
+To update, close the app and replace the `.exe`. Your server list, backups and API tokens are kept separately, in
+`%LOCALAPPDATA%\SteamCMD Server Manager`. To keep them next to the `.exe` instead, put a `settings.json` there, containing
+just `{}` if you're starting fresh.
 
 NSSM is only needed for running servers as services. Get it from [nssm.cc](https://nssm.cc); the app asks where it is
 if it can't find it.
@@ -27,7 +33,7 @@ folder again to carry on.
 You can add several servers of the same game. Give each its own ports in its settings.
 
 **App settings** on a server's Overview tab changes its name, folder or start script. **Remove from app** leaves the
-server and its files alone. The list is kept in `settings.json`, which isn't part of this repository.
+server and its files alone. The list is kept in `settings.json`.
 
 ## Good to know
 
@@ -58,6 +64,8 @@ server and its files alone. The list is kept in `settings.json`, which isn't par
   `settings.json`.
 
 ## Supporting another game
+
+The `.exe` has its definitions inside, and also reads any in a `definitions` folder next to its `settings.json`.
 
 Each file in `definitions` describes one game; `windrose.json` is the example to copy. Restart the app to load a
 new one. The main parts:
@@ -98,6 +106,19 @@ Give a config file `create` if the app may create it: its starting content, or `
 
 A service belongs to a server when NSSM runs something from that server's folder.
 
-## Tests
+## Running from source
 
-`py -3.12 -m unittest discover tests` uses temporary folders only.
+Install Python 3.12, run `py -3.12 -m pip install -r requirements.txt` in this folder, then double-click
+`Server Manager.bat`. From source, the app keeps its data in this folder.
+
+`py -3.12 -m unittest discover tests` runs the tests, which use temporary folders only.
+
+To build the `.exe`, run `py -3.12 -m pip install -r requirements-build.txt`, then `py -3.12 -m PyInstaller build.spec`. It
+ends up in `dist`.
+
+To publish a release, set the version in `manager/__init__.py`, describe it in `release-notes.md`, commit, and push a tag
+such as `v1.0.1`. GitHub then runs the tests, builds the `.exe` and publishes it.
+
+## License
+
+The code is under the [MIT License](LICENSE). The `.exe` also contains PyQt5, which is under the GNU GPL v3.

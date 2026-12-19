@@ -1,14 +1,17 @@
 """Main window."""
 import datetime
+import json
 import os
+import ssl
 import subprocess
 import sys
 import time
+import traceback
 import winreg
 
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 
-from . import configs, services, settings, steamcmd
+from . import __version__, configs, paths, services, settings, steamcmd
 from .add_page import AddPage, ServerDialog, pick_nssm
 from .api_page import ApiPage
 from .config_form import ConfigForm
@@ -834,7 +837,7 @@ class ServerPage(W.QWidget):
 class Window(W.QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Server Manager")
+        self.setWindowTitle(f"Server Manager {__version__}")
         self.setWindowIcon(app_icon())
         self.resize(1120, 780)
         self.setMinimumSize(900, 560)
@@ -890,7 +893,7 @@ class Window(W.QMainWindow):
 
     def relaunch(self):
         try:
-            services.run_elevated([os.path.join(BASE, "main.pyw")], wait=False)
+            services.run_elevated([], wait=False)
         except services.Cancelled:
             return
         except services.ServiceError as e:
@@ -1033,7 +1036,8 @@ class Window(W.QMainWindow):
         event.accept()
 
 
-def run():
+def start():
+    os.makedirs(paths.DATA, exist_ok=True)
     W.QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling)
     W.QApplication.setAttribute(QtCore.Qt.AA_UseHighDpiPixmaps)
     app = W.QApplication(sys.argv)
@@ -1047,6 +1051,31 @@ def run():
         pal.setColor(role, QtGui.QColor(colors[key]))
     app.setPalette(pal)
     app.setStyleSheet(STYLE.format(**colors))
+    app.setWindowIcon(QtGui.QIcon(os.path.join(paths.APP, "manager", "icon.ico")))
     window = Window()
+    paths.leave_children_alone()
+    return app, window
+
+
+def run():
+    app, window = start()
     window.show()
     return app.exec_()
+
+
+def self_test(report):
+    """Checks that a build has everything it needs, without showing a window. Returns the exit code."""
+    result = {"version": __version__}
+    try:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        app, window = start()
+        window.poller.stop()
+        helper = subprocess.run([sys.executable, *paths.arguments("--ctrl-c", "0")], stdin=subprocess.DEVNULL)
+        result.update(games=sorted(window.games), servers=len(window.servers), data=paths.DATA, helper=helper.returncode,
+                      icon=not app.windowIcon().isNull(), ssl=ssl.OPENSSL_VERSION)
+        ok = result["games"] and result["icon"] and helper.returncode == 1  # there's no process 0 to reach
+    except Exception:
+        result["error"], ok = traceback.format_exc(), False
+    with open(report, "w", encoding="utf-8") as f:
+        json.dump(result, f, indent=2)
+    return 0 if ok else 1

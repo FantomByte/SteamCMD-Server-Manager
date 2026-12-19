@@ -2,10 +2,10 @@
 import json
 import os
 
+from . import paths
 from .configs import atomic_write
 
-BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PATH = os.path.join(BASE, "settings.json")
+PATH = os.path.join(paths.DATA, "settings.json")
 
 
 class SettingsError(Exception):
