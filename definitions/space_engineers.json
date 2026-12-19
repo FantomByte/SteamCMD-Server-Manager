@@ -1,0 +1,335 @@
+{
+  "id": "space_engineers",
+  "name": "Space Engineers",
+  "install_dir": "D:\\Space Engineers",
+  "executable": "DedicatedServer64\\SpaceEngineersDedicated.exe",
+  "arguments": ["-console", "-path", "{install_dir}\\Instance"],
+  "needs_config": "server",
+  "steam_app_id": 298740,
+  "stop_timeout": 120,
+  "service": {
+    "name": "Space Engineers",
+    "description": "Space Engineers dedicated server",
+    "create": false,
+    "note": "Not available for Space Engineers. As an NSSM service it has no console, so it can't be asked to save and close, and stopping it could lose progress. Start it from here instead."
+  },
+  "log": {
+    "path": "Instance\\SpaceEngineersDedicated*.log",
+    "important": "Game ready\\.\\.\\.|OnConnectedClient|Loading last session|Server Name:|World Name:|Session loaded|Exiting\\.\\.|Authentication failed|banned|does not match|service is not running|Unable to download|[Ee]xception|ERROR",
+    "ready": "Game ready\\.\\.\\.",
+    "joined": "OnConnectedClient (.+) attempt"
+  },
+  "overview": [
+    {"label": "Server name", "config": "server", "template": "{ServerName}"},
+    {"label": "Port", "config": "server", "template": "{ServerPort}"},
+    {"label": "First world", "config": "server", "template": "{WorldName}"}
+  ],
+  "configs": [
+    {
+      "id": "server",
+      "title": "Server",
+      "format": "xml_elements",
+      "path": "Instance\\SpaceEngineers-Dedicated.cfg",
+      "create": [
+        "<?xml version=\"1.0\"?>",
+        "<MyConfigDedicated xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">",
+        "  <SessionSettings>",
+        "    <GameMode>Survival</GameMode>",
+        "    <InventorySizeMultiplier>3</InventorySizeMultiplier>",
+        "    <AssemblerSpeedMultiplier>3</AssemblerSpeedMultiplier>",
+        "    <AssemblerEfficiencyMultiplier>3</AssemblerEfficiencyMultiplier>",
+        "    <RefinerySpeedMultiplier>3</RefinerySpeedMultiplier>",
+        "    <OnlineMode>PUBLIC</OnlineMode>",
+        "    <MaxPlayers>8</MaxPlayers>",
+        "    <EnableCopyPaste>false</EnableCopyPaste>",
+        "    <EnableIngameScripts>false</EnableIngameScripts>",
+        "    <EnableOxygen>true</EnableOxygen>",
+        "    <EnableOxygenPressurization>true</EnableOxygenPressurization>",
+        "    <EnableResearch>true</EnableResearch>",
+        "    <EnableEconomy>true</EnableEconomy>",
+        "    <EnableWolfs>false</EnableWolfs>",
+        "    <ProceduralDensity>0.35</ProceduralDensity>",
+        "    <EnvironmentHostility>SAFE</EnvironmentHostility>",
+        "  </SessionSettings>",
+        "  <ServerName>Space Engineers Server</ServerName>",
+        "  <WorldName>Star System</WorldName>",
+        "  <PremadeCheckpointPath>{install_dir}\\Content\\CustomWorlds\\Star System</PremadeCheckpointPath>",
+        "</MyConfigDedicated>",
+        ""
+      ],
+      "new_notice": "Space Engineers isn't set up yet. Check the Server tab and click Save before the first start.",
+      "intro": "The settings under \"New world\" and below it are only used when the server makes a new world. After that, use the World tab.",
+      "hidden": [
+        ["ServerPasswordSalt"],
+        ["LoadWorld"],
+        ["RemoteSecurityKey"],
+        ["AutoUpdateBranchPassword"],
+        ["DedicatedId"],
+        ["AsteroidAmount"],
+        ["SessionSettings", "VoxelGeneratorVersion"],
+        ["SessionSettings", "PhysicsIterations"],
+        ["SessionSettings", "Scenario"],
+        ["SessionSettings", "ScenarioEditMode"],
+        ["SessionSettings", "TrashFlagsValue"],
+        ["SessionSettings", "SuppressedWarnings"],
+        ["SessionSettings", "SimplifiedSimulation"],
+        ["SessionSettings", "UpdateRespawnDictionary"],
+        ["SessionSettings", "CanJoinRunning"],
+        ["SessionSettings", "RealisticSound"]
+      ],
+      "notices": [
+        {"key": "IgnoreLastSession", "pattern": "(?i)true", "text": "Space Engineers is set to start a new world at every start. Turn off \"Always start a new world\" on the Server tab to keep playing the same one."},
+        {"key": "ServerPasswordHash", "missing": "", "pattern": "^$", "text": "Space Engineers has no password, so anyone can join unless you limit who can."}
+      ],
+      "sections": [
+        {
+          "title": "Server",
+          "fields": [
+            {"key": "ServerName", "label": "Server name", "type": "text", "pattern": ".+", "pattern_help": "Enter a server name."},
+            {"key": "ServerPasswordHash", "label": "Password", "type": "hashed", "salt": ["ServerPasswordSalt"], "help": "Space Engineers only keeps a scrambled copy, so it can't be shown. Clear the box for no password."},
+            {"key": "ServerDescription", "label": "Description", "type": "text"},
+            {"key": "MessageOfTheDay", "label": "Welcome message", "type": "text"},
+            {"key": "Administrators", "label": "Admins", "type": "text", "list_of": "unsignedLong", "pattern": "(7656\\d{13}([,\\s]+7656\\d{13})*)?", "pattern_help": "Admins have to be 17-digit Steam IDs that start with 7656, with commas between them.", "help": "The 17-digit Steam ID of each admin, with commas between them."},
+            {"key": "GroupID", "label": "Steam group ID", "type": "text", "pattern": "\\d+", "pattern_help": "The Steam group ID has to be a number. Use 0 for no group.", "default": "0", "help": "Only members of this group can join. 0 is no group."}
+          ]
+        },
+        {
+          "title": "Network",
+          "fields": [
+            {"key": "ServerPort", "label": "Port", "type": "int", "default": 27016, "min": 1, "max": 65535, "help": "Forward it as UDP on your router."},
+            {"key": "IP", "label": "Address to listen on", "type": "ip", "default": "0.0.0.0", "help": "0.0.0.0 listens on every network adapter."},
+            {"key": "SteamPort", "label": "Steam port", "type": "int", "default": 8766, "min": 1, "max": 65535}
+          ]
+        },
+        {
+          "title": "Running",
+          "fields": [
+            {"key": "PauseGameWhenEmpty", "label": "Pause when nobody is on", "type": "bool", "default": false},
+            {"key": "AutoRestartEnabled", "label": "Restart by itself", "type": "bool", "default": true, "help": "The server watches itself and restarts if it hangs, or after the time below."},
+            {"key": "AutoRestatTimeInMin", "label": "Minutes between restarts", "type": "int", "default": 0, "min": 0, "help": "0 is never."},
+            {"key": "AutoRestartSave", "label": "Save before restarting", "type": "bool", "default": true}
+          ]
+        },
+        {
+          "title": "New world",
+          "fields": [
+            {"key": "WorldName", "label": "World name", "type": "text"},
+            {"key": "PremadeCheckpointPath", "label": "Start from", "type": "choice", "options_from": {"glob": "Content\\CustomWorlds\\*", "value": "path"}},
+            {"key": "IgnoreLastSession", "label": "Always start a new world", "type": "bool", "default": false, "help": "Leave this off to keep playing the same world."}
+          ]
+        },
+        {
+          "title": "New world: basics",
+          "fields": [
+            {"id": "GameMode", "path": ["SessionSettings", "GameMode"], "label": "Mode", "type": "choice", "options": [["Survival", "Survival"], ["Creative", "Creative"]], "default": "Creative"},
+            {"id": "OnlineMode", "path": ["SessionSettings", "OnlineMode"], "label": "Who can join", "type": "choice", "options": [["PUBLIC", "Anyone"], ["FRIENDS", "Friends"], ["PRIVATE", "Private"], ["OFFLINE", "Nobody (offline)"]], "default": "OFFLINE", "help": "Friends means members of the Steam group set on the Server tab."},
+            {"id": "MaxPlayers", "path": ["SessionSettings", "MaxPlayers"], "label": "Player limit", "type": "int", "default": 4, "min": 1, "max": 1000},
+            {"id": "AutoSaveInMinutes", "path": ["SessionSettings", "AutoSaveInMinutes"], "label": "Minutes between saves", "type": "int", "default": 5, "min": 0, "help": "0 turns automatic saves off."},
+            {"id": "MaxBackupSaves", "path": ["SessionSettings", "MaxBackupSaves"], "label": "Backups to keep", "type": "int", "default": 5, "min": 0},
+            {"id": "EnvironmentHostility", "path": ["SessionSettings", "EnvironmentHostility"], "label": "Meteor storms", "type": "choice", "options": [["SAFE", "None"], ["NORMAL", "Normal"], ["CATACLYSM", "Cataclysm"], ["CATACLYSM_UNREAL", "Armageddon"]], "default": "NORMAL"},
+            {"id": "ExperimentalMode", "path": ["SessionSettings", "ExperimentalMode"], "label": "Experimental mode", "type": "bool", "default": false, "help": "Needed for in-game scripts and some higher limits. Players have to turn it on in their game too."}
+          ]
+        },
+        {
+          "title": "New world: rates",
+          "fields": [
+            {"id": "InventorySizeMultiplier", "path": ["SessionSettings", "InventorySizeMultiplier"], "label": "Character inventory size", "type": "float", "default": 3, "min": 0},
+            {"id": "BlocksInventorySizeMultiplier", "path": ["SessionSettings", "BlocksInventorySizeMultiplier"], "label": "Block inventory size", "type": "float", "default": 1, "min": 0},
+            {"id": "AssemblerSpeedMultiplier", "path": ["SessionSettings", "AssemblerSpeedMultiplier"], "label": "Assembler speed", "type": "float", "default": 3, "min": 0},
+            {"id": "AssemblerEfficiencyMultiplier", "path": ["SessionSettings", "AssemblerEfficiencyMultiplier"], "label": "Assembler efficiency", "type": "float", "default": 3, "min": 0},
+            {"id": "RefinerySpeedMultiplier", "path": ["SessionSettings", "RefinerySpeedMultiplier"], "label": "Refinery speed", "type": "float", "default": 3, "min": 0},
+            {"id": "WelderSpeedMultiplier", "path": ["SessionSettings", "WelderSpeedMultiplier"], "label": "Welder speed", "type": "float", "default": 2, "min": 0},
+            {"id": "GrinderSpeedMultiplier", "path": ["SessionSettings", "GrinderSpeedMultiplier"], "label": "Grinder speed", "type": "float", "default": 2, "min": 0},
+            {"id": "HackSpeedMultiplier", "path": ["SessionSettings", "HackSpeedMultiplier"], "label": "Hacking speed", "type": "float", "default": 0.33, "min": 0},
+            {"id": "HarvestRatioMultiplier", "path": ["SessionSettings", "HarvestRatioMultiplier"], "label": "Ore from drilling", "type": "float", "default": 1, "min": 0}
+          ]
+        },
+        {
+          "title": "New world: survival",
+          "fields": [
+            {"id": "EnableOxygen", "path": ["SessionSettings", "EnableOxygen"], "label": "Oxygen", "type": "bool", "default": false},
+            {"id": "EnableOxygenPressurization", "path": ["SessionSettings", "EnableOxygenPressurization"], "label": "Airtight rooms", "type": "bool", "default": false},
+            {"id": "AutoHealing", "path": ["SessionSettings", "AutoHealing"], "label": "Health recovers by itself", "type": "bool", "default": true},
+            {"id": "EnableJetpack", "path": ["SessionSettings", "EnableJetpack"], "label": "Jetpack", "type": "bool", "default": true},
+            {"id": "SpawnWithTools", "path": ["SessionSettings", "SpawnWithTools"], "label": "Start with tools", "type": "bool", "default": true},
+            {"id": "EnableRespawnShips", "path": ["SessionSettings", "EnableRespawnShips"], "label": "Respawn ships", "type": "bool", "default": true},
+            {"id": "PermanentDeath", "path": ["SessionSettings", "PermanentDeath"], "label": "Permanent death", "type": "bool", "default": false},
+            {"id": "EnableResearch", "path": ["SessionSettings", "EnableResearch"], "label": "Progression", "type": "bool", "default": false, "help": "Blocks have to be unlocked."},
+            {"id": "EnableEconomy", "path": ["SessionSettings", "EnableEconomy"], "label": "Economy", "type": "bool", "default": false, "help": "Adds trading stations and contracts."},
+            {"id": "WeatherSystem", "path": ["SessionSettings", "WeatherSystem"], "label": "Weather", "type": "bool", "default": true}
+          ]
+        },
+        {
+          "title": "New world: creatures and encounters",
+          "fields": [
+            {"id": "EnableWolfs", "path": ["SessionSettings", "EnableWolfs"], "label": "Wolves", "type": "bool", "default": true},
+            {"id": "EnableSpiders", "path": ["SessionSettings", "EnableSpiders"], "label": "Spiders", "type": "bool", "default": false},
+            {"id": "EnableDrones", "path": ["SessionSettings", "EnableDrones"], "label": "Drones", "type": "bool", "default": true},
+            {"id": "MaxDrones", "path": ["SessionSettings", "MaxDrones"], "label": "Most drones at once", "type": "int", "default": 5, "min": 0},
+            {"id": "CargoShipsEnabled", "path": ["SessionSettings", "CargoShipsEnabled"], "label": "Cargo ships", "type": "bool", "default": true},
+            {"id": "EnableEncounters", "path": ["SessionSettings", "EnableEncounters"], "label": "Random encounters", "type": "bool", "default": true},
+            {"id": "EnableContainerDrops", "path": ["SessionSettings", "EnableContainerDrops"], "label": "Supply drops", "type": "bool", "default": true}
+          ]
+        },
+        {
+          "title": "New world: building and limits",
+          "fields": [
+            {"id": "BlockLimitsEnabled", "path": ["SessionSettings", "BlockLimitsEnabled"], "label": "Block limits", "type": "choice", "options": [["NONE", "None"], ["GLOBALLY", "Shared by everyone"], ["PER_FACTION", "Per faction"], ["PER_PLAYER", "Per player"]], "default": "NONE"},
+            {"id": "TotalPCU", "path": ["SessionSettings", "TotalPCU"], "label": "Performance budget (PCU)", "type": "int", "default": 600000, "min": 0},
+            {"id": "MaxGridSize", "path": ["SessionSettings", "MaxGridSize"], "label": "Most blocks in one grid", "type": "int", "default": 50000, "min": 0, "help": "0 is no limit."},
+            {"id": "MaxBlocksPerPlayer", "path": ["SessionSettings", "MaxBlocksPerPlayer"], "label": "Most blocks per player", "type": "int", "default": 100000, "min": 0, "help": "0 is no limit."},
+            {"id": "MaxFloatingObjects", "path": ["SessionSettings", "MaxFloatingObjects"], "label": "Most loose items", "type": "int", "default": 100, "min": 0},
+            {"id": "WeaponsEnabled", "path": ["SessionSettings", "WeaponsEnabled"], "label": "Weapons", "type": "bool", "default": true},
+            {"id": "DestructibleBlocks", "path": ["SessionSettings", "DestructibleBlocks"], "label": "Blocks can be destroyed", "type": "bool", "default": true},
+            {"id": "EnableVoxelDestruction", "path": ["SessionSettings", "EnableVoxelDestruction"], "label": "Ground can be destroyed", "type": "bool", "default": true},
+            {"id": "ThrusterDamage", "path": ["SessionSettings", "ThrusterDamage"], "label": "Thrusters cause damage", "type": "bool", "default": true},
+            {"id": "EnableCopyPaste", "path": ["SessionSettings", "EnableCopyPaste"], "label": "Copy and paste", "type": "bool", "default": true, "help": "Only for admins and creative mode."},
+            {"id": "EnableSpectator", "path": ["SessionSettings", "EnableSpectator"], "label": "Spectator camera", "type": "bool", "default": false},
+            {"id": "EnableIngameScripts", "path": ["SessionSettings", "EnableIngameScripts"], "label": "In-game scripts", "type": "bool", "default": true, "help": "Needs experimental mode."}
+          ]
+        },
+        {
+          "title": "New world: space",
+          "fields": [
+            {"id": "ViewDistance", "path": ["SessionSettings", "ViewDistance"], "label": "View distance (metres)", "type": "int", "default": 15000, "min": 0},
+            {"id": "SyncDistance", "path": ["SessionSettings", "SyncDistance"], "label": "Sync distance (metres)", "type": "int", "default": 3000, "min": 0, "help": "Higher costs more network and CPU."},
+            {"id": "SunRotationIntervalMinutes", "path": ["SessionSettings", "SunRotationIntervalMinutes"], "label": "Minutes in a day", "type": "float", "default": 120, "min": 0},
+            {"id": "EnableSunRotation", "path": ["SessionSettings", "EnableSunRotation"], "label": "Day and night", "type": "bool", "default": true},
+            {"id": "ProceduralDensity", "path": ["SessionSettings", "ProceduralDensity"], "label": "Asteroid density", "type": "float", "default": 0, "min": 0, "help": "0 means no extra asteroids."},
+            {"id": "ProceduralSeed", "path": ["SessionSettings", "ProceduralSeed"], "label": "Asteroid seed", "type": "int", "default": 0, "min": 0},
+            {"id": "WorldSizeKm", "path": ["SessionSettings", "WorldSizeKm"], "label": "World size (km)", "type": "int", "default": 0, "min": 0, "help": "0 is no limit."}
+          ]
+        },
+        {
+          "title": "New world: clean-up",
+          "fields": [
+            {"id": "TrashRemovalEnabled", "path": ["SessionSettings", "TrashRemovalEnabled"], "label": "Remove abandoned objects", "type": "bool", "default": true},
+            {"id": "BlockCountThreshold", "path": ["SessionSettings", "BlockCountThreshold"], "label": "Only smaller than (blocks)", "type": "int", "default": 20, "min": 0},
+            {"id": "PlayerDistanceThreshold", "path": ["SessionSettings", "PlayerDistanceThreshold"], "label": "Only further from players than (metres)", "type": "float", "default": 500, "min": 0},
+            {"id": "VoxelTrashRemovalEnabled", "path": ["SessionSettings", "VoxelTrashRemovalEnabled"], "label": "Restore mined ground", "type": "bool", "default": false}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "world",
+      "title": "World",
+      "format": "xml_elements",
+      "glob": "Instance\\Saves\\*\\Sandbox_config.sbc",
+      "file_value": ["SessionName"],
+      "file_label": ["SessionName"],
+      "also_backup": ["Instance\\Saves\\{folder}\\Sandbox.sbc"],
+      "intro": "Settings of a world that already exists.",
+      "hidden": [
+        ["LastSaveTime"],
+        ["Settings", "VoxelGeneratorVersion"],
+        ["Settings", "PhysicsIterations"],
+        ["Settings", "Scenario"],
+        ["Settings", "ScenarioEditMode"],
+        ["Settings", "TrashFlagsValue"],
+        ["Settings", "SuppressedWarnings"],
+        ["Settings", "SimplifiedSimulation"],
+        ["Settings", "UpdateRespawnDictionary"],
+        ["Settings", "CanJoinRunning"],
+        ["Settings", "RealisticSound"]
+      ],
+      "sections": [
+        {
+          "title": "Name",
+          "fields": [{"key": "SessionName", "label": "World name", "type": "text"}]
+        },
+        {
+          "title": "World",
+          "fields": [
+            {"id": "GameMode", "path": ["Settings", "GameMode"], "label": "Mode", "type": "choice", "options": [["Survival", "Survival"], ["Creative", "Creative"]], "default": "Creative"},
+            {"id": "OnlineMode", "path": ["Settings", "OnlineMode"], "label": "Who can join", "type": "choice", "options": [["PUBLIC", "Anyone"], ["FRIENDS", "Friends"], ["PRIVATE", "Private"], ["OFFLINE", "Nobody (offline)"]], "default": "OFFLINE", "help": "Friends means members of the Steam group set on the Server tab."},
+            {"id": "MaxPlayers", "path": ["Settings", "MaxPlayers"], "label": "Player limit", "type": "int", "default": 4, "min": 1, "max": 1000},
+            {"id": "AutoSaveInMinutes", "path": ["Settings", "AutoSaveInMinutes"], "label": "Minutes between saves", "type": "int", "default": 5, "min": 0, "help": "0 turns automatic saves off."},
+            {"id": "MaxBackupSaves", "path": ["Settings", "MaxBackupSaves"], "label": "Backups to keep", "type": "int", "default": 5, "min": 0},
+            {"id": "EnvironmentHostility", "path": ["Settings", "EnvironmentHostility"], "label": "Meteor storms", "type": "choice", "options": [["SAFE", "None"], ["NORMAL", "Normal"], ["CATACLYSM", "Cataclysm"], ["CATACLYSM_UNREAL", "Armageddon"]], "default": "NORMAL"},
+            {"id": "ExperimentalMode", "path": ["Settings", "ExperimentalMode"], "label": "Experimental mode", "type": "bool", "default": false, "help": "Needed for in-game scripts and some higher limits. Players have to turn it on in their game too."}
+          ]
+        },
+        {
+          "title": "Rates",
+          "fields": [
+            {"id": "InventorySizeMultiplier", "path": ["Settings", "InventorySizeMultiplier"], "label": "Character inventory size", "type": "float", "default": 3, "min": 0},
+            {"id": "BlocksInventorySizeMultiplier", "path": ["Settings", "BlocksInventorySizeMultiplier"], "label": "Block inventory size", "type": "float", "default": 1, "min": 0},
+            {"id": "AssemblerSpeedMultiplier", "path": ["Settings", "AssemblerSpeedMultiplier"], "label": "Assembler speed", "type": "float", "default": 3, "min": 0},
+            {"id": "AssemblerEfficiencyMultiplier", "path": ["Settings", "AssemblerEfficiencyMultiplier"], "label": "Assembler efficiency", "type": "float", "default": 3, "min": 0},
+            {"id": "RefinerySpeedMultiplier", "path": ["Settings", "RefinerySpeedMultiplier"], "label": "Refinery speed", "type": "float", "default": 3, "min": 0},
+            {"id": "WelderSpeedMultiplier", "path": ["Settings", "WelderSpeedMultiplier"], "label": "Welder speed", "type": "float", "default": 2, "min": 0},
+            {"id": "GrinderSpeedMultiplier", "path": ["Settings", "GrinderSpeedMultiplier"], "label": "Grinder speed", "type": "float", "default": 2, "min": 0},
+            {"id": "HackSpeedMultiplier", "path": ["Settings", "HackSpeedMultiplier"], "label": "Hacking speed", "type": "float", "default": 0.33, "min": 0},
+            {"id": "HarvestRatioMultiplier", "path": ["Settings", "HarvestRatioMultiplier"], "label": "Ore from drilling", "type": "float", "default": 1, "min": 0}
+          ]
+        },
+        {
+          "title": "Survival",
+          "fields": [
+            {"id": "EnableOxygen", "path": ["Settings", "EnableOxygen"], "label": "Oxygen", "type": "bool", "default": false},
+            {"id": "EnableOxygenPressurization", "path": ["Settings", "EnableOxygenPressurization"], "label": "Airtight rooms", "type": "bool", "default": false},
+            {"id": "AutoHealing", "path": ["Settings", "AutoHealing"], "label": "Health recovers by itself", "type": "bool", "default": true},
+            {"id": "EnableJetpack", "path": ["Settings", "EnableJetpack"], "label": "Jetpack", "type": "bool", "default": true},
+            {"id": "SpawnWithTools", "path": ["Settings", "SpawnWithTools"], "label": "Start with tools", "type": "bool", "default": true},
+            {"id": "EnableRespawnShips", "path": ["Settings", "EnableRespawnShips"], "label": "Respawn ships", "type": "bool", "default": true},
+            {"id": "PermanentDeath", "path": ["Settings", "PermanentDeath"], "label": "Permanent death", "type": "bool", "default": false},
+            {"id": "EnableResearch", "path": ["Settings", "EnableResearch"], "label": "Progression", "type": "bool", "default": false, "help": "Blocks have to be unlocked."},
+            {"id": "EnableEconomy", "path": ["Settings", "EnableEconomy"], "label": "Economy", "type": "bool", "default": false, "help": "Adds trading stations and contracts."},
+            {"id": "WeatherSystem", "path": ["Settings", "WeatherSystem"], "label": "Weather", "type": "bool", "default": true}
+          ]
+        },
+        {
+          "title": "Creatures and encounters",
+          "fields": [
+            {"id": "EnableWolfs", "path": ["Settings", "EnableWolfs"], "label": "Wolves", "type": "bool", "default": true},
+            {"id": "EnableSpiders", "path": ["Settings", "EnableSpiders"], "label": "Spiders", "type": "bool", "default": false},
+            {"id": "EnableDrones", "path": ["Settings", "EnableDrones"], "label": "Drones", "type": "bool", "default": true},
+            {"id": "MaxDrones", "path": ["Settings", "MaxDrones"], "label": "Most drones at once", "type": "int", "default": 5, "min": 0},
+            {"id": "CargoShipsEnabled", "path": ["Settings", "CargoShipsEnabled"], "label": "Cargo ships", "type": "bool", "default": true},
+            {"id": "EnableEncounters", "path": ["Settings", "EnableEncounters"], "label": "Random encounters", "type": "bool", "default": true},
+            {"id": "EnableContainerDrops", "path": ["Settings", "EnableContainerDrops"], "label": "Supply drops", "type": "bool", "default": true}
+          ]
+        },
+        {
+          "title": "Building and limits",
+          "fields": [
+            {"id": "BlockLimitsEnabled", "path": ["Settings", "BlockLimitsEnabled"], "label": "Block limits", "type": "choice", "options": [["NONE", "None"], ["GLOBALLY", "Shared by everyone"], ["PER_FACTION", "Per faction"], ["PER_PLAYER", "Per player"]], "default": "NONE"},
+            {"id": "TotalPCU", "path": ["Settings", "TotalPCU"], "label": "Performance budget (PCU)", "type": "int", "default": 600000, "min": 0},
+            {"id": "MaxGridSize", "path": ["Settings", "MaxGridSize"], "label": "Most blocks in one grid", "type": "int", "default": 50000, "min": 0, "help": "0 is no limit."},
+            {"id": "MaxBlocksPerPlayer", "path": ["Settings", "MaxBlocksPerPlayer"], "label": "Most blocks per player", "type": "int", "default": 100000, "min": 0, "help": "0 is no limit."},
+            {"id": "MaxFloatingObjects", "path": ["Settings", "MaxFloatingObjects"], "label": "Most loose items", "type": "int", "default": 100, "min": 0},
+            {"id": "WeaponsEnabled", "path": ["Settings", "WeaponsEnabled"], "label": "Weapons", "type": "bool", "default": true},
+            {"id": "DestructibleBlocks", "path": ["Settings", "DestructibleBlocks"], "label": "Blocks can be destroyed", "type": "bool", "default": true},
+            {"id": "EnableVoxelDestruction", "path": ["Settings", "EnableVoxelDestruction"], "label": "Ground can be destroyed", "type": "bool", "default": true},
+            {"id": "ThrusterDamage", "path": ["Settings", "ThrusterDamage"], "label": "Thrusters cause damage", "type": "bool", "default": true},
+            {"id": "EnableCopyPaste", "path": ["Settings", "EnableCopyPaste"], "label": "Copy and paste", "type": "bool", "default": true, "help": "Only for admins and creative mode."},
+            {"id": "EnableSpectator", "path": ["Settings", "EnableSpectator"], "label": "Spectator camera", "type": "bool", "default": false},
+            {"id": "EnableIngameScripts", "path": ["Settings", "EnableIngameScripts"], "label": "In-game scripts", "type": "bool", "default": true, "help": "Needs experimental mode."}
+          ]
+        },
+        {
+          "title": "Space",
+          "fields": [
+            {"id": "ViewDistance", "path": ["Settings", "ViewDistance"], "label": "View distance (metres)", "type": "int", "default": 15000, "min": 0},
+            {"id": "SyncDistance", "path": ["Settings", "SyncDistance"], "label": "Sync distance (metres)", "type": "int", "default": 3000, "min": 0, "help": "Higher costs more network and CPU."},
+            {"id": "SunRotationIntervalMinutes", "path": ["Settings", "SunRotationIntervalMinutes"], "label": "Minutes in a day", "type": "float", "default": 120, "min": 0},
+            {"id": "EnableSunRotation", "path": ["Settings", "EnableSunRotation"], "label": "Day and night", "type": "bool", "default": true},
+            {"id": "ProceduralDensity", "path": ["Settings", "ProceduralDensity"], "label": "Asteroid density", "type": "float", "default": 0, "min": 0, "help": "0 means no extra asteroids."},
+            {"id": "ProceduralSeed", "path": ["Settings", "ProceduralSeed"], "label": "Asteroid seed", "type": "int", "default": 0, "min": 0},
+            {"id": "WorldSizeKm", "path": ["Settings", "WorldSizeKm"], "label": "World size (km)", "type": "int", "default": 0, "min": 0, "help": "0 is no limit."}
+          ]
+        },
+        {
+          "title": "Clean-up",
+          "fields": [
+            {"id": "TrashRemovalEnabled", "path": ["Settings", "TrashRemovalEnabled"], "label": "Remove abandoned objects", "type": "bool", "default": true},
+            {"id": "BlockCountThreshold", "path": ["Settings", "BlockCountThreshold"], "label": "Only smaller than (blocks)", "type": "int", "default": 20, "min": 0},
+            {"id": "PlayerDistanceThreshold", "path": ["Settings", "PlayerDistanceThreshold"], "label": "Only further from players than (metres)", "type": "float", "default": 500, "min": 0},
+            {"id": "VoxelTrashRemovalEnabled", "path": ["Settings", "VoxelTrashRemovalEnabled"], "label": "Restore mined ground", "type": "bool", "default": false}
+          ]
+        }
+      ]
+    }
+  ]
+}

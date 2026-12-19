@@ -110,6 +110,53 @@ def find_nssm():
     return shutil.which("nssm")
 
 
+class _KeyEvent(ctypes.Structure):
+    """INPUT_RECORD holding a key press."""
+    _fields_ = [("EventType", wintypes.WORD), ("bKeyDown", wintypes.BOOL), ("wRepeatCount", wintypes.WORD),
+                ("wVirtualKeyCode", wintypes.WORD), ("wVirtualScanCode", wintypes.WORD),
+                ("UnicodeChar", wintypes.WCHAR), ("dwControlKeyState", wintypes.DWORD)]
+
+
+def type_in_console(pid, text):
+    """Types a line into a program's console. Runs in its own short-lived process, because it has to join it."""
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileW.restype = wintypes.HANDLE
+    k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                              wintypes.DWORD, wintypes.HANDLE]
+    k.WriteConsoleInputW.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    k.FreeConsole()
+    if not k.AttachConsole(pid):
+        return 1
+    console = k.CreateFileW("CONIN$", 0xC0000000, 3, None, 3, 0, None)
+    if console == wintypes.HANDLE(-1).value:
+        return 2
+    keys = [_KeyEvent(1, down, 1, 13 if c == "\r" else 0, 0, c, 0) for c in text + "\r" for down in (True, False)]
+    done = wintypes.DWORD()
+    ok = k.WriteConsoleInputW(console, (_KeyEvent * len(keys))(*keys), len(keys), ctypes.byref(done))
+    return 0 if ok and done.value == len(keys) else 3
+
+
+def run_typing(pid, text):
+    r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                                     "main.pyw"), "--type", str(pid), text],
+                       creationflags=NO_WINDOW, stdin=subprocess.DEVNULL)
+    return r.returncode == 0
+
+
+def _save_first(op):
+    """Types the save command and waits until the world file has been written."""
+    changed = lambda: os.stat(op["file"]).st_mtime_ns if os.path.exists(op["file"]) else 0
+    before, end = changed(), time.time() + op["timeout"]
+    if run_typing(op["pid"], op["text"]):
+        while time.time() < end:
+            if changed() != before:
+                time.sleep(2)  # the backup copies come right after it
+                return
+            time.sleep(0.2)
+    raise ServiceError(f"{op['name']} couldn't be asked to save, so it was left running. To stop it anyway, use All "
+                       "services, but progress since its last save may be lost.")
+
+
 def _run(args):
     r = subprocess.run(args, capture_output=True, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
     raw = r.stdout + r.stderr
@@ -180,6 +227,8 @@ def perform(ops):
             _start(name)
         elif kind == "stop":
             _stop(name, op.get("timeout", 60))
+        elif kind == "save":
+            _save_first(op)
         elif kind == "set_start":
             if op["start"] not in START_LABELS:
                 raise ServiceError("Unknown startup type.")

@@ -1,0 +1,196 @@
+{
+  "id": "v_rising",
+  "name": "V Rising",
+  "install_dir": "D:\\V-Rising",
+  "executable": "VRisingServer.exe",
+  "start_script": "V-Rising_ServerStart.bat",
+  "needs_script": true,
+  "edit_script": "V-Rising_ServerStart.bat",
+  "steam_app_id": 1829350,
+  "stop_timeout": 90,
+  "service": {"name": "vrising", "description": "V Rising dedicated server"},
+  "log": {
+    "path": "logs\\VRisingServer.log",
+    "important": "Server Setup Complete|Boot Time|connected as ID|disconnected\\. approvedUserIndex|connection was denied|SaveOnExit|Loading save at|overridden by|[Ee]xception|^Error",
+    "ready": "^Server Setup Complete",
+    "joined": "User '(?P<id>.+?)' '.*?', approvedUserIndex: -?\\d+, Character: '(?P<name>.*?)' connected as ID",
+    "left": "User '(.+?)' disconnected\\. approvedUserIndex",
+    "facts": [
+      {"label": "Version at last start", "pattern": "Version: VRisingServer (v[\\d.]+)"},
+      {"label": "Last save this log shows", "pattern": "Finished Saving to '.*\\\\(\\w+)\\.save"}
+    ]
+  },
+  "overview": [
+    {"label": "Server name", "config": "options", "template": "{serverName}"},
+    {"label": "World", "config": "options", "template": "{saveName}"},
+    {"label": "Port", "config": "host", "template": "{Port}"},
+    {"label": "Player limit", "config": "host", "template": "{MaxConnectedUsers}"},
+    {"label": "Mode", "config": "game", "template": "{GameModeType}"},
+    {"label": "Last save this log shows", "from_log": true},
+    {"label": "Version at last start", "from_log": true}
+  ],
+  "configs": [
+    {
+      "id": "options",
+      "title": "Name and world",
+      "format": "batch_options",
+      "path": "V-Rising_ServerStart.bat",
+      "program": "VRisingServer",
+      "intro": "These two are set in your start script, V-Rising_ServerStart.bat, which overrules the settings files.",
+      "hidden": [["persistentDataPath"], ["logFile"]],
+      "sections": [
+        {
+          "title": "Start script",
+          "fields": [
+            {"key": "serverName", "label": "Server name", "type": "text"},
+            {"key": "saveName", "label": "World", "type": "text", "pattern": "[^\\\\/:*?\"<>|]+", "pattern_help": "Enter a world name without \\ / : * ? \" < > |", "help": "A name you haven't used starts a new world."}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host",
+      "title": "Server settings",
+      "path": "save-data\\Settings\\ServerHostSettings.json",
+      "defaults_from": "VRisingServer_Data\\StreamingAssets\\Settings\\ServerHostSettings.json",
+      "create": {},
+      "intro": "Your changes go in save-data\\Settings, which updates leave alone. Everything else follows the game's defaults.",
+      "hidden": [["Name"], ["SaveName"]],
+      "notices": [
+        {"key": "Password", "missing": "", "pattern": "^$", "text": "V Rising has no password, so anyone who finds the server can join. Set one on the Server settings tab."}
+      ],
+      "rules": [
+        {"type": "flag_matches_text", "flag": "Rcon.Enabled", "text": "Rcon.Password", "flag_only": "Remote console is on, but it has no password. V Rising needs one.", "text_only": "A remote console password is filled in, but the remote console is off. Turn it on, or clear the password."}
+      ],
+      "sections": [
+        {
+          "title": "Joining",
+          "fields": [
+            {"key": "Password", "label": "Password", "type": "secret"},
+            {"key": "Description", "label": "Description", "type": "text", "help": "Shown in the server list and in chat when someone joins."},
+            {"key": "MaxConnectedUsers", "label": "Player limit", "type": "int", "min": 1, "max": 128},
+            {"key": "MaxConnectedAdmins", "label": "Extra places for admins", "type": "int", "min": 0, "max": 128, "help": "Admins can still join when the server is full."},
+            {"key": "ListOnEOS", "label": "Show in the game's server list", "type": "bool"},
+            {"key": "ListOnSteam", "label": "Show in Steam's server list", "type": "bool"},
+            {"key": "Secure", "label": "Steam anti-cheat (VAC)", "type": "bool"}
+          ]
+        },
+        {
+          "title": "Network",
+          "fields": [
+            {"key": "Port", "label": "Port", "type": "int", "min": 1, "max": 65535, "help": "Forward it as UDP on your router."},
+            {"key": "QueryPort", "label": "Query port", "type": "int", "min": 1, "max": 65535, "help": "Forward this too if the server should show in a list."}
+          ]
+        },
+        {
+          "title": "Saving and speed",
+          "fields": [
+            {"key": "AutoSaveInterval", "label": "Seconds between saves", "type": "int", "min": 30, "max": 86400},
+            {"key": "AutoSaveCount", "label": "Saves to keep", "type": "int", "min": 1, "max": 1000},
+            {"key": "CompressSaveFiles", "label": "Compress saves", "type": "bool"},
+            {"key": "ServerFps", "label": "Server updates per second", "type": "int", "min": 10, "max": 60}
+          ]
+        },
+        {
+          "title": "Presets",
+          "fields": [
+            {"key": "GameSettingsPreset", "label": "Game rules preset", "type": "choice", "options": [["", "None: use the Game rules tab"]], "options_from": {"glob": "VRisingServer_Data\\StreamingAssets\\GameSettingPresets\\*.json", "value": "name"}, "help": "A preset is used instead of the Game rules tab."},
+            {"key": "GameDifficultyPreset", "label": "Difficulty preset", "type": "choice", "options": [["", "None"]], "options_from": {"glob": "VRisingServer_Data\\StreamingAssets\\GameDifficultyPresets\\*.json", "value": "name"}}
+          ]
+        },
+        {
+          "title": "Remote console (RCON)",
+          "fields": [
+            {"id": "Rcon.Enabled", "path": ["Rcon", "Enabled"], "label": "Turn on", "type": "bool"},
+            {"id": "Rcon.Port", "path": ["Rcon", "Port"], "label": "Port", "type": "int", "min": 1, "max": 65535, "help": "Only needed on your own network. Don't forward it."},
+            {"id": "Rcon.Password", "path": ["Rcon", "Password"], "label": "Password", "type": "secret"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "game",
+      "title": "Game rules",
+      "path": "save-data\\Settings\\ServerGameSettings.json",
+      "defaults_from": "VRisingServer_Data\\StreamingAssets\\Settings\\ServerGameSettings.json",
+      "create": {},
+      "intro": "Your changes go in save-data\\Settings, which updates leave alone. Everything else follows the game's defaults. Back up the world before big changes.",
+      "sections": [
+        {
+          "title": "Mode",
+          "fields": [
+            {"key": "GameModeType", "label": "Mode", "type": "choice", "options": [["PvE", "PvE"], ["PvP", "PvP"]]},
+            {"key": "ClanSize", "label": "Clan size", "type": "int", "min": 1, "max": 50},
+            {"key": "GameDifficulty", "label": "Difficulty", "type": "readonly", "help": "Change this with the difficulty preset on the Server settings tab."},
+            {"key": "CastleDamageMode", "label": "Castle damage", "type": "choice", "options": [["Never", "Never"], ["Always", "Always"], ["TimeRestricted", "At set times"]]},
+            {"key": "CastleHeartDamageMode", "label": "Castle hearts", "type": "choice", "options": [["CanBeDestroyedOnlyWhenDecaying", "Can be destroyed when decaying"], ["CanBeDestroyedByPlayers", "Can be destroyed by players"], ["CanBeSeizedOrDestroyedByPlayers", "Can be seized or destroyed by players"]]},
+            {"key": "PlayerDamageMode", "label": "Player damage", "type": "choice", "options": [["Always", "Always"], ["TimeRestricted", "At set times"]], "help": "Only matters in PvP."},
+            {"key": "PvPProtectionMode", "label": "Protection for new players", "type": "choice", "options": [["Disabled", "Off"], ["VeryShort", "Very short"], ["Short", "Short"], ["Medium", "Medium"], ["Long", "Long"]]},
+            {"key": "DeathContainerPermission", "label": "Who can loot the dead", "type": "choice", "options": [["Anyone", "Anyone"], ["ClanMembers", "Their clan"], ["OnlySelf", "Only themselves"]]},
+            {"key": "CanLootEnemyContainers", "label": "Loot other players' containers", "type": "bool"},
+            {"key": "RelicSpawnType", "label": "Soul shards", "type": "choice", "options": [["Unique", "One of each"], ["Plentiful", "Plentiful"]]}
+          ]
+        },
+        {
+          "title": "Rates",
+          "intro": "1 is normal and 2 is double.",
+          "fields": [
+            {"key": "MaterialYieldModifier_Global", "label": "Materials gathered", "type": "float", "min": 0},
+            {"key": "DropTableModifier_General", "label": "Loot drops", "type": "float", "min": 0},
+            {"key": "BloodEssenceYieldModifier", "label": "Blood essence gathered", "type": "float", "min": 0},
+            {"key": "InventoryStacksModifier", "label": "Stack size", "type": "float", "min": 0},
+            {"key": "BuildCostModifier", "label": "Building cost", "type": "float", "min": 0},
+            {"key": "RecipeCostModifier", "label": "Crafting cost", "type": "float", "min": 0},
+            {"key": "CraftRateModifier", "label": "Crafting speed", "type": "float", "min": 0},
+            {"key": "RefinementCostModifier", "label": "Refining cost", "type": "float", "min": 0},
+            {"key": "RefinementRateModifier", "label": "Refining speed", "type": "float", "min": 0},
+            {"key": "ResearchCostModifier", "label": "Research cost", "type": "float", "min": 0},
+            {"key": "ServantConvertRateModifier", "label": "Servant conversion speed", "type": "float", "min": 0},
+            {"key": "DismantleResourceModifier", "label": "Returned when dismantling", "type": "float", "min": 0, "help": "1 gives everything back."}
+          ]
+        },
+        {
+          "title": "Survival",
+          "fields": [
+            {"key": "SunDamageModifier", "label": "Sun damage", "type": "float", "min": 0},
+            {"key": "BloodDrainModifier", "label": "Blood drain", "type": "float", "min": 0},
+            {"key": "DurabilityDrainModifier", "label": "Equipment wear", "type": "float", "min": 0},
+            {"key": "Death_DurabilityFactorLoss", "label": "Equipment wear on death", "type": "float", "min": 0, "help": "0.25 is a quarter."},
+            {"key": "BloodBoundEquipment", "label": "Keep equipment on death", "type": "bool"},
+            {"key": "TeleportBoundItems", "label": "Block teleporting with some items", "type": "bool"},
+            {"key": "AllWaypointsUnlocked", "label": "All waygates unlocked", "type": "bool"}
+          ]
+        },
+        {
+          "title": "Castle",
+          "fields": [
+            {"key": "CastleDecayRateModifier", "label": "Castle decay", "type": "float", "min": 0},
+            {"key": "CastleBloodEssenceDrainModifier", "label": "Castle blood essence use", "type": "float", "min": 0},
+            {"key": "CastleRelocationEnabled", "label": "Allow moving a castle", "type": "bool"},
+            {"id": "CastleStatModifiers_Global.CastleLimit", "path": ["CastleStatModifiers_Global", "CastleLimit"], "label": "Castles per player", "type": "int", "min": 1, "max": 20}
+          ]
+        },
+        {
+          "title": "Strength",
+          "fields": [
+            {"id": "VampireStatModifiers.MaxHealthModifier", "path": ["VampireStatModifiers", "MaxHealthModifier"], "label": "Player health", "type": "float", "min": 0},
+            {"id": "VampireStatModifiers.PhysicalPowerModifier", "path": ["VampireStatModifiers", "PhysicalPowerModifier"], "label": "Player physical power", "type": "float", "min": 0},
+            {"id": "VampireStatModifiers.SpellPowerModifier", "path": ["VampireStatModifiers", "SpellPowerModifier"], "label": "Player spell power", "type": "float", "min": 0},
+            {"id": "UnitStatModifiers_Global.MaxHealthModifier", "path": ["UnitStatModifiers_Global", "MaxHealthModifier"], "label": "Enemy health", "type": "float", "min": 0},
+            {"id": "UnitStatModifiers_Global.PowerModifier", "path": ["UnitStatModifiers_Global", "PowerModifier"], "label": "Enemy power", "type": "float", "min": 0},
+            {"id": "UnitStatModifiers_VBlood.MaxHealthModifier", "path": ["UnitStatModifiers_VBlood", "MaxHealthModifier"], "label": "Boss health", "type": "float", "min": 0},
+            {"id": "UnitStatModifiers_VBlood.PowerModifier", "path": ["UnitStatModifiers_VBlood", "PowerModifier"], "label": "Boss power", "type": "float", "min": 0}
+          ]
+        },
+        {
+          "title": "Day and night",
+          "fields": [
+            {"id": "GameTimeModifiers.DayDurationInSeconds", "path": ["GameTimeModifiers", "DayDurationInSeconds"], "label": "Seconds in a full day", "type": "float", "min": 60},
+            {"id": "GameTimeModifiers.DayStartHour", "path": ["GameTimeModifiers", "DayStartHour"], "label": "Sunrise (hour)", "type": "int", "min": 0, "max": 23},
+            {"id": "GameTimeModifiers.DayEndHour", "path": ["GameTimeModifiers", "DayEndHour"], "label": "Sunset (hour)", "type": "int", "min": 0, "max": 23}
+          ]
+        }
+      ]
+    }
+  ]
+}

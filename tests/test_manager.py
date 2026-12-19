@@ -438,7 +438,8 @@ class Definitions(unittest.TestCase):
     def test_all_load(self):
         loaded, errors = servers.load_servers()
         self.assertEqual(errors, [])
-        self.assertTrue({"windrose", "satisfactory", "palworld", "7_days_to_die", "core_keeper"} <= {s.id for s in loaded})
+        self.assertTrue({"windrose", "satisfactory", "palworld", "7_days_to_die", "core_keeper",
+                         "space_engineers", "starrupture", "valheim", "v_rising", "terraria"} <= {s.id for s in loaded})
 
 
 class Services(unittest.TestCase):

@@ -1,0 +1,94 @@
+{
+  "id": "starrupture",
+  "name": "StarRupture",
+  "install_dir": "D:\\StarRupture",
+  "executable": "StarRupture\\Binaries\\Win64\\StarRuptureServerEOS-Win64-Shipping.exe",
+  "start_script": "StarRuptureServerStart.bat",
+  "needs_script": true,
+  "edit_script": "StarRuptureServerStart.bat",
+  "steam_app_id": 3809400,
+  "stop_timeout": 60,
+  "service": {"name": "StarRupture", "description": "StarRupture dedicated server"},
+  "log": {
+    "path": "StarRupture\\Saved\\Logs\\StarRupture.log",
+    "tidy": [
+      ["(?i)(IdToken=)[^?&\\s]+", "\\1(hidden)"],
+      [
+        "^\\[\\d{4}\\.(\\d\\d)\\.(\\d\\d)-(\\d\\d)\\.(\\d\\d)\\.(\\d\\d):\\d+\\]\\[[\\s\\d]+\\]",
+        "\\1-\\2 \\3:\\4:\\5  "
+      ]
+    ],
+    "note": "Times are in UTC, as StarRupture writes them. Players' sign-in tokens are hidden here, but they are in the file, so don't share it.",
+    "important": "Join succeeded|listening on port|Engine is initialized|exit requested|LoadMainMap|AutoSaveGame\\(\\) called|WriteUserFile bSuccess: false|Failed to listen|Fatal",
+    "ready": "Engine is initialized",
+    "joined": "LogNet: Join succeeded: (.+)",
+    "facts": [
+      {"label": "Last save this log shows", "pattern": "WriteUserFile Name: /?(.+)"},
+      {"label": "Version at last start", "pattern": "LogInit: Build: (\\S+)"}
+    ]
+  },
+  "overview": [
+    {"label": "Server name", "config": "options", "template": "{ServerName}"},
+    {"label": "Port", "config": "options", "template": "{Port}"},
+    {"label": "World", "config": "world", "template": "{SessionName}"},
+    {"label": "Last save this log shows", "from_log": true},
+    {"label": "Version at last start", "from_log": true}
+  ],
+  "configs": [
+    {
+      "id": "options",
+      "title": "Settings",
+      "format": "batch_options",
+      "path": "StarRuptureServerStart.bat",
+      "program": "StarRuptureServerEOS",
+      "separator": "=",
+      "intro": "These are the options in your start script, StarRuptureServerStart.bat. Ones that aren't in it yet show the game's default, and are only added if you change them.",
+      "hidden": [["log"]],
+      "sections": [
+        {
+          "title": "Server",
+          "fields": [
+            {"key": "ServerName", "label": "Server name", "type": "text"},
+            {"key": "Port", "label": "Port", "type": "int", "default": 7777, "min": 1, "max": 65535, "help": "Forward it as both TCP and UDP on your router."},
+            {"key": "QueryPort", "label": "Query port", "type": "int", "default": 27015, "min": 1, "max": 65535},
+            {"key": "MULTIHOME", "label": "Address to listen on", "type": "ip", "default": "0.0.0.0", "help": "0.0.0.0 listens on every network adapter."}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "world",
+      "title": "World",
+      "path": "DSSettings.txt",
+      "as_text": true,
+      "create": {
+        "SessionName": "",
+        "SaveGameInterval": "300",
+        "StartNewGame": "false",
+        "LoadSavedGame": "true",
+        "SaveGameName": "AutoSave0.sav"
+      },
+      "new_notice": "StarRupture won't load your world by itself yet. Check the World tab and click Save to set that up.",
+      "create_from_newest": {"SessionName": "StarRupture\\Saved\\SaveGames\\*"},
+      "intro": "DSSettings.txt loads your world by itself when the server starts. Without it, someone has to pick the world in the game, under Manage Server, after every start. The admin and player passwords are set there too.",
+      "rules": [
+        {"type": "opposites", "a": "StartNewGame", "b": "LoadSavedGame", "message": "Turn on either \"Load the saved world\" or \"Start a new world\", not both."}
+      ],
+      "notices": [
+        {"key": "StartNewGame", "pattern": "(?i)true", "text": "StarRupture is set to start a new world each time the server starts. Once the new world has saved, switch the World tab to \"Load the saved world\"."}
+      ],
+      "sections": [
+        {
+          "title": "World",
+          "fields": [
+            {"key": "SessionName", "label": "World", "type": "text", "pattern": "[^\\\\/:*?\"<>|]+", "pattern_help": "Enter a world name without \\ / : * ? \" < > |", "help": "The world's folder in StarRupture\\Saved\\SaveGames."},
+            {"key": "LoadSavedGame", "label": "Load the saved world", "type": "bool"},
+            {"key": "SaveGameName", "label": "Save to load", "type": "text", "pattern": ".+\\.sav", "pattern_help": "The save to load has to end in .sav", "help": "Automatic saves go to AutoSave0, so that is the newest one."},
+            {"key": "StartNewGame", "label": "Start a new world", "type": "bool", "help": "Starts over at every server start while it's on. Use a new world name with it, or your saves may be overwritten."},
+            {"key": "SaveGameInterval", "label": "Seconds between saves", "type": "int", "min": 30, "max": 86400}
+          ]
+        }
+      ]
+    }
+  ]
+}

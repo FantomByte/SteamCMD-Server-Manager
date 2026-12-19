@@ -1,6 +1,9 @@
 """Reading, checking and safely writing the config files a definition describes."""
+import base64
+import copy
 import datetime
 import glob
+import hashlib
 import ipaddress
 import json
 import os
@@ -108,7 +111,7 @@ def _ini_typed(value):
     return value
 
 
-def read_ini(path):
+def read_ini(path, typed=True):
     """{section: {key: value}}. Keys that repeat (Unreal's lists) become Python lists."""
     with open(path, "rb") as f:
         raw = f.read()
@@ -119,7 +122,7 @@ def read_ini(path):
             old = values[key]
             values[key] = (old if isinstance(old, list) else [old]) + [value]
         else:
-            values[key] = _ini_typed(value)
+            values[key] = _ini_typed(value) if typed else value
     return data, raw
 
 
@@ -135,6 +138,11 @@ def edit_ini(raw, changes):
             raise ConfigError(f"{key} appears more than once in [{section}], so it can't be changed here.")
         if found:
             lines[found[0]] = new
+            continue
+        if not section:
+            # A file without sections. Example files often have the setting commented out, so put it there.
+            hint = [i for i, line in enumerate(lines) if re.match(rf"\s*[#;]\s*{re.escape(key)}\s*=", line, re.I)]
+            lines.insert(hint[0] + 1 if hint else len(lines), new)
             continue
         heads = [i for i, line in enumerate(lines) if line.strip().lower() == f"[{section}]".lower()]
         if heads:
@@ -368,12 +376,239 @@ def edit_script_options(raw, changes, variable, omit):
     return bom + text.encode(enc)
 
 
+XML_TAG = re.compile(r"""<!--.*?-->|<!\[CDATA\[.*?\]\]>|<\?.*?\?>|<(/?)([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(/?)>""",
+                     re.S)
+
+
+class _Element:
+    def __init__(self, name, attributes, start, inside):
+        self.name, self.attributes, self.start, self.inside = name, attributes, start, inside
+        self.inside_end = self.end = None
+        self.children = []
+
+
+def _xml_tree(text):
+    """Where each element is in the text, which Python's own XML parser doesn't say."""
+    top = _Element("", "", 0, 0)
+    stack = [top]
+    for m in XML_TAG.finditer(text):
+        closing, name, attributes, empty = m.groups()
+        if not name:
+            continue
+        if closing:
+            node = stack.pop()
+            if node.name != name:
+                raise ConfigError("The file is laid out in a way this app can't change safely.")
+            node.inside_end, node.end = m.start(), m.end()
+            continue
+        node = _Element(name, attributes, m.start(), m.end())
+        stack[-1].children.append(node)
+        if empty:
+            node.inside_end = node.end = m.end()
+        else:
+            stack.append(node)
+    return top.children[0]
+
+
+def _xml_data(node, lists, path=()):
+    """Nested dicts of text. A list the definition names becomes "a, b"; other repeats are Python lists."""
+    if path in lists:
+        return ", ".join((c.text or "").strip() for c in node)
+    if not len(node):
+        return node.text or ""
+    data = {}
+    for child in node:
+        value = _xml_data(child, lists, path + (child.tag,))
+        if child.tag in data:
+            old = data[child.tag]
+            value = (old if isinstance(old, list) else [old]) + [value]
+        data[child.tag] = value
+    return data
+
+
+def _parse_xml_elements(raw, name, lists):
+    try:
+        data = _xml_data(ET.fromstring(raw), lists)
+    except ET.ParseError as e:
+        raise ConfigError(f"{name} isn't valid XML: {e}")
+    return data if isinstance(data, dict) else {}
+
+
+def edit_xml_elements(raw, changes, lists):
+    """Changes only the <Name>value</Name> elements concerned. Missing ones are added."""
+    text, enc, bom = _ini_text(raw)
+    newline = "\r\n" if "\r\n" in text else "\n"
+    want = _parse_xml_elements(raw, "The file", lists)
+    for path, value in changes:
+        value, path = _as_text(value), tuple(path)
+        if re.search(r"[\x00-\x1f]", value):
+            raise ConfigError(f"{path[-1]} can't contain line breaks or tabs.")
+        inside = escape(value)
+        if path in lists:
+            items = [i for i in re.split(r"[\s,]+", value) if i]
+            value = ", ".join(items)
+            inside = "".join(f"<{lists[path]}>{escape(i)}</{lists[path]}>" for i in items)
+        node, missing = _xml_tree(text), list(path)
+        while missing:
+            found = [c for c in node.children if c.name.lower() == missing[0].lower()]
+            if len(found) > 1:
+                raise ConfigError(f"{missing[0]} appears more than once, so it can't be changed here.")
+            if not found:
+                break
+            node = found[0]
+            missing.pop(0)
+        if missing:
+            for key in reversed(missing):
+                inside = f"<{key}>{inside}</{key}>"
+            if node.inside_end == node.end:
+                new = f"<{node.name}{node.attributes}>{inside}</{node.name}>"
+                text = text[:node.start] + new + text[node.end:]
+            else:
+                # Before the line break in front of the closing tag, so the new line lines up with the others.
+                at = node.inside + len(text[node.inside:node.inside_end].rstrip())
+                indent = re.search(r"[ \t]*$", text[:node.children[-1].start]).group() if node.children else "  "
+                text = text[:at] + newline + indent + inside + (text[at:] if at < node.inside_end else newline + text[at:])
+        else:
+            attributes = re.sub(r"""\s+[\w]+:nil\s*=\s*(?:"[^"]*"|'[^']*')""", "", node.attributes)
+            new = f"<{node.name}{attributes}>{inside}</{node.name}>" if inside else f"<{node.name}{attributes} />"
+            text = text[:node.start] + new + text[node.end:]
+        set_path(want, path, value)
+    out = bom + text.encode(enc)
+    if _parse_xml_elements(out, "The new file", lists) != want:
+        raise ConfigError("The file is laid out in a way this app can't change safely.")
+    return out
+
+
+BATCH_WORD = re.compile(r'(?:"[^"\r\n]*"|[^\s"^&|<>])+')
+
+
+class _BatchOption:
+    def __init__(self, key, value, start, end, value_start=None):
+        self.key, self.value, self.start, self.end, self.value_start = key, value, start, end, value_start
+
+
+def _batch_options(text, spec):
+    """(where the program's name ends, its options in order, where the last word ends) in a .bat file."""
+    program = spec["program"].lower()
+    found = []
+    for m in re.finditer(r'^[ \t]*@?(?:start[ \t]+(?:"[^"\r\n]*"[ \t]+)?(?:/\w+[ \t]+)*)?("[^"\r\n]*"|[^\s"]+)', text,
+                         re.M | re.I):
+        name = re.split(r"[\\/]", m.group(1).strip('"'))[-1].lower()
+        if name in (program, program + ".exe"):
+            found.append(m.end())
+    if len(found) != 1:
+        raise ConfigError(f"The script doesn't have exactly one line that runs {spec['program']}.")
+    pos, words = found[0], []
+    while True:
+        pos += re.match(r"(?:[ \t]|\^\r?\n)*", text[pos:]).end()
+        m = BATCH_WORD.match(text, pos)
+        if not m:
+            break
+        words.append(m)
+        pos = m.end()
+    if text[pos:pos + 1] in ("^", '"'):
+        raise ConfigError("The script's command line has a ^ or quote this app can't follow.")
+    plain = lambda s: s.replace('"', "").replace("%%", "%")
+    is_option = lambda w: re.match(r'-[A-Za-z]', w.group())
+    options, i = [], 0
+    while i < len(words):
+        w = words[i]
+        i += 1
+        if not is_option(w):
+            continue
+        key, equals, value = w.group()[1:].partition("=")
+        if equals:
+            options.append(_BatchOption(key.lower(), plain(value), w.start(), w.end(), w.end() - len(value)))
+            continue
+        key, last = key.lower(), w
+        # -modifier raids none  is an option called "modifier raids";  -setkey nomap  is a switch.
+        if key in spec.get("two_words", []) + spec.get("switches", []) and i < len(words) and not is_option(words[i]):
+            last = words[i]
+            key_word, i = key, i + 1
+            key += " " + plain(last.group()).lower()
+            if key_word in spec.get("switches", []):
+                options.append(_BatchOption(key, True, w.start(), last.end()))
+                continue
+        if i < len(words) and not is_option(words[i]):
+            last = words[i]
+            i += 1
+            options.append(_BatchOption(key, plain(last.group()), w.start(), last.end(), last.start()))
+        else:
+            options.append(_BatchOption(key, True, w.start(), last.end()))
+    keys = [o.key for o in options]
+    for k in keys:
+        if keys.count(k) > 1:
+            raise ConfigError(f"-{k} appears more than once in the script.")
+    return found[0], options, words[-1].end() if words else found[0]
+
+
+def read_batch_options(path, spec):
+    """Options on the command line in a .bat file. Values are text, or True for a switch."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    return {o.key: o.value for o in _batch_options(_ini_text(raw)[0], spec)[1]}, raw
+
+
+def edit_batch_options(raw, changes, spec, omit):
+    """Changes only the options concerned. False, an empty value or the one in omit takes the option out."""
+    text, enc, bom = _ini_text(raw)
+    want = {o.key: o.value for o in _batch_options(text, spec)[1]}
+    for (name,), value in changes:
+        key = name.lower()
+        begin, options, end = _batch_options(text, spec)
+        at = next((i for i, o in enumerate(options) if o.key == key), None)
+        old = options[at] if at is not None else None
+        if value is False or str(value) in ("", omit.get(key)):
+            if old:
+                # From the end of the word before, so a ^ line break in front goes too.
+                before = text[:old.start]
+                before = before[:len(before) - len(re.search(r"(?:[ \t]|\^\r?\n)*$", before).group())]
+                text = before + text[old.end:]
+            want.pop(key, None)
+            continue
+        want[key] = value if value is True else _as_text(value)
+        if value is True:
+            new = f"-{name}"
+        else:
+            value = _as_text(value)
+            bad = '"%!' if "enabledelayedexpansion" in text.lower() else '"%'
+            if (not re.fullmatch(r"[ -~]*", value) or any(c in value for c in bad) or value.endswith("\\")
+                    or re.match(r"-[A-Za-z]", value)):
+                raise ConfigError(f"-{name} can only have plain English letters, digits and symbols. It can't contain "
+                                  f"{' '.join(bad)}, start with - or end with \\.")
+            quoted = not re.fullmatch(r"[\w.:/\\-]+", value)
+            if old and old.value_start is not None:
+                quoted = quoted or text[old.value_start] == '"'
+                text = text[:old.value_start] + (f'"{value}"' if quoted else value) + text[old.end:]
+                continue
+            new = f"-{name}{spec.get('separator', ' ')}" + (f'"{value}"' if quoted else value)
+        if old:
+            text = text[:old.start] + new + text[old.end:]
+        else:
+            where = begin if key in spec.get("first", []) else end
+            text = text[:where] + " " + new + text[where:]
+    if {o.key: o.value for o in _batch_options(text, spec)[1]} != want:
+        raise ConfigError("The script is written in a way this app can't change safely.")
+    return bom + text.encode(enc)
+
+
+# Shown in place of a password the game only keeps in scrambled form.
+KEPT = "\u2022" * 8
+
+
+def _scramble(password):
+    """(hash, salt) the way Space Engineers stores its server password."""
+    salt = os.urandom(16)
+    made = hashlib.pbkdf2_hmac("sha1", password.encode("utf-8"), salt, 10000, 20)
+    return base64.b64encode(made).decode(), base64.b64encode(salt).decode()
+
+
 def _typed(field, value):
     """Turns text from a file where everything is text into what the field's type needs."""
     if value is None or not isinstance(value, str):
         return value
     if field["type"] == "bool":
-        return value.strip().lower() == "true"
+        return value.strip().lower() == ("1" if field.get("as_number") else "true")
     if field["type"] in ("int", "float"):
         try:
             return int(value) if field["type"] == "int" else float(value)
@@ -427,10 +662,15 @@ class ConfigFile:
         self.backup_root = backup_root
         self.root = spec.get("root", [])
         self.format = spec.get("format", "json")
-        self.read = {"json": read_json, "ini": read_ini, "unreal_options": read_options,
+        self.read = {"json": read_json, "ini": lambda path: read_ini(path, not spec.get("as_text")),
+                     "unreal_options": read_options,
                      "xml_properties": read_xml_properties,
-                     "script_options": lambda path: read_script_options(path, spec["variable"])}[self.format]
-        self.all_text = self.format in ("xml_properties", "script_options")
+                     "script_options": lambda path: read_script_options(path, spec["variable"]),
+                     "batch_options": lambda path: read_batch_options(path, spec),
+                     "xml_elements": self._read_xml_elements}[self.format]
+        # Some games keep every value as text, even in a JSON file.
+        self.all_text = spec.get("as_text") or self.format in ("xml_properties", "script_options", "batch_options",
+                                                               "xml_elements")
         self.fields = []
         for section in spec["sections"]:
             for f in section["fields"]:
@@ -438,12 +678,47 @@ class ConfigFile:
                     f["path"] = self.root + [f["key"]]
                 f.setdefault("id", f["path"][-1])
                 self.fields.append(f)
+        self.lists = {tuple(f["path"]): f["list_of"] for f in self.fields if "list_of" in f}
+
+    def _read_xml_elements(self, path):
+        with open(path, "rb") as f:
+            raw = f.read()
+        return _parse_xml_elements(raw, os.path.basename(path), self.lists), raw
+
+    def _read_or_new(self, path):
+        """The file, or what it would start out as if it doesn't exist yet."""
+        if "create" not in self.spec or os.path.exists(path):
+            return self.read(path)
+        start = self.spec["create"]
+        if isinstance(start, list):
+            raw = "\r\n".join(start).replace("{install_dir}", escape(self.install_dir)).encode("utf-8")
+            return _parse_xml_elements(raw, "The new file", self.lists), raw
+        data = copy.deepcopy(start)
+        for key, pattern in self.spec.get("create_from_newest", {}).items():
+            folders = [p for p in glob.glob(os.path.join(glob.escape(self.install_dir), pattern)) if os.path.isdir(p)]
+            if folders:
+                data[key] = os.path.basename(max(folders, key=os.path.getmtime))
+        return data, b""
+
+    def is_new(self, path):
+        """True if saving would create the file with something useful in it, even without any changes."""
+        return bool(self.spec.get("create")) and bool(path) and not os.path.exists(path)
+
+    def options(self, field):
+        """[(value, label)] for a choice field, including ones that come from files or folders."""
+        out = [tuple(o) for o in field.get("options", [])]
+        source = field.get("options_from")
+        if source:
+            for p in sorted(glob.glob(os.path.join(glob.escape(self.install_dir), source["glob"]))):
+                name = os.path.splitext(os.path.basename(p))[0] if os.path.isfile(p) else os.path.basename(p)
+                out.append((p if source["value"] == "path" else name, name))
+        return out
 
     def files(self):
         """Matching files. If a save exists under several game versions, only the newest counts."""
         if "path" in self.spec:
             p = os.path.join(self.install_dir, self.spec["path"])
-            return [p] if os.path.isfile(p) else []
+            return [p] if os.path.isfile(p) or ("create" in self.spec and os.path.isdir(self.install_dir)) else []
         pattern = os.path.join(glob.escape(self.install_dir), self.spec["glob"])
         newest = {}
         for p in sorted(glob.glob(pattern), key=_version_key):
@@ -460,12 +735,13 @@ class ConfigFile:
                 continue
             value = get_path(data, self.root + self.spec["file_value"])
             name = get_path(data, self.root + self.spec["file_label"])
-            out.append((value, f"{name or 'Unnamed world'} ({str(value)[:8]})", p))
+            same = self.spec["file_value"] == self.spec["file_label"]
+            out.append((value, (name or "Unnamed world") + ("" if same else f" ({str(value)[:8]})"), p))
         return out
 
     def load(self, path):
         """Returns ({field id: value}, [extra fields found in the file])."""
-        data, _ = self.read(path)
+        data, _ = self._read_or_new(path)
         defaults = self._defaults()[0]
         for p, value in leaves(defaults):
             if get_path(data, p) is None:
@@ -473,15 +749,21 @@ class ConfigFile:
         values = {f["id"]: get_path(data, f["path"]) for f in self.fields}
         if self.all_text:
             values = {f["id"]: _typed(f, values[f["id"]]) for f in self.fields}
+        for f in self.fields:
+            if f["type"] == "hashed":
+                values[f["id"]] = KEPT if values[f["id"]] else ""
         return values, self._extra_fields(data)
 
     def notices(self, path):
         """Things worth knowing about the file that don't stop it being saved."""
-        data, _ = self.read(path)
+        data, _ = self._read_or_new(path)
         defaults = self._defaults()[0]
-        out = []
+        out = [self.spec["new_notice"]] if "new_notice" in self.spec and self.is_new(path) else []
         for n in self.spec.get("notices", []):
             value = get_path(data, self.root + [n["key"]])
+            if value is None and "missing" in n:
+                value = get_path(defaults, self.root + [n["key"]])
+                value = n["missing"] if value is None else value
             if value is None or not re.search(n.get("pattern", ""), str(value)):
                 continue
             newer = n.get("replaced_by")
@@ -508,13 +790,17 @@ class ConfigFile:
         for path, value in leaves(data):
             if tuple(k.lower() for k in path) in known:
                 continue
-            if self.all_text and str(_ini_typed(value)).lower() == value.lower():
+            if self.all_text and isinstance(value, str) and str(_ini_typed(value)).lower() == value.lower():
                 value = _ini_typed(value)
             kind = ("bool" if isinstance(value, bool) else "int" if isinstance(value, int)
                     else "float" if isinstance(value, float) else "text")
             tag = re.search(r'"TagName":\s*"(?:WDS\.Parameter\.)?([^"]+)"', " ".join(path))
             extra.append({"id": "extra:" + "/".join(path), "path": list(path), "type": kind,
                           "label": tag.group(1) if tag else path[-1], "value": value})
+        names = [e["label"] for e in extra]
+        for e in extra:
+            if names.count(e["label"]) > 1:
+                e["label"] = " / ".join(e["path"][len(self.root):])
         return extra
 
     def problems(self, values):
@@ -526,6 +812,8 @@ class ConfigFile:
                 continue
             if f.get("pattern") and not re.fullmatch(f["pattern"], str(v)):
                 out.append(f["pattern_help"])
+            if f["type"] == "hashed" and v != KEPT and KEPT[0] in v:
+                out.append(f"To change {f['label'].lower()}, clear the box first, then type the new one.")
             if f["type"] == "ip" and v:
                 try:
                     ipaddress.ip_address(v)
@@ -538,6 +826,11 @@ class ConfigFile:
                     out.append(rule["text_only"])
                 if flag and not text:
                     out.append(rule["flag_only"])
+            if rule["type"] == "opposites" and bool(values.get(rule["a"])) == bool(values.get(rule["b"])):
+                out.append(rule["message"])
+            if rule["type"] == "not_inside" and values.get(rule["text"]):
+                if values[rule["text"]].lower() in (values.get(rule["other"]) or "").lower():
+                    out.append(rule["message"])
             if rule["type"] == "ports_differ":
                 used = [values.get(port) for on, port in rule["ports"] if values.get(on)]
                 if len(set(used)) < len(used):
@@ -550,8 +843,17 @@ class ConfigFile:
         # Some settings have to be repeated in several places to take effect.
         also = {tuple(f["path"]): f.get("also", []) for f in self.fields}
         changes = [(p, v) for path_, v in changes for p in [path_] + also.get(tuple(path_), [])]
-        data, raw = self.read(path)
+        scrambled = {tuple(f["path"]): tuple(f["salt"]) for f in self.fields if f["type"] == "hashed"}
+        for p, v in [c for c in changes if tuple(c[0]) in scrambled]:
+            changes.remove((p, v))
+            made = _scramble(v) if v else ("", "")
+            changes += [(list(p), made[0]), (list(scrambled[tuple(p)]), made[1])]
+        data, raw = self._read_or_new(path)
+        existed = os.path.exists(path)
         if self.format == "ini":
+            if self.all_text:
+                numbers = {tuple(f["path"]) for f in self.fields if f.get("as_number")}
+                changes = [(p, _as_text(int(v) if tuple(p) in numbers else v)) for p, v in changes]
             content = edit_ini(raw, changes)
         elif self.format == "unreal_options":
             content = edit_options(raw, changes, self._defaults()[1])
@@ -560,16 +862,22 @@ class ConfigFile:
         elif self.format == "script_options":
             omit = {f["key"].lower(): f["omit"] for f in self.fields if "omit" in f}
             content = edit_script_options(raw, changes, self.spec["variable"], omit)
+        elif self.format == "batch_options":
+            omit = {f["key"].lower(): f["omit"] for f in self.fields if "omit" in f}
+            content = edit_batch_options(raw, changes, self.spec, omit)
+        elif self.format == "xml_elements":
+            content = edit_xml_elements(raw, changes, self.lists)
         else:
             for json_path, value in changes:
-                set_path(data, json_path, value)
+                set_path(data, json_path, _as_text(value) if self.all_text else value)
             content = encode_json(data, raw)
         folder = os.path.basename(os.path.dirname(path))
         related = []
         for pattern in self.spec.get("also_backup", []):
             related += glob.glob(os.path.join(glob.escape(self.install_dir),
                                               pattern.replace("{folder}", glob.escape(folder))))
-        pairs = make_backup([path] + related, self.backup_root, self.id)
+        pairs = make_backup(([path] if existed else []) + related, self.backup_root, self.id) if existed or related else []
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         try:
             atomic_write(path, content)
             self._after_save(path)
@@ -577,8 +885,10 @@ class ConfigFile:
             for original, copy in pairs:
                 with open(copy, "rb") as f:
                     atomic_write(original, f.read())
+            if not existed and os.path.exists(path):
+                os.remove(path)
             raise
-        return os.path.dirname(pairs[0][1])
+        return os.path.dirname(pairs[0][1]) if pairs else None
 
     def _after_save(self, path):
         step = self.spec.get("after_save")

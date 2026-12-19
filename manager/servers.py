@@ -12,7 +12,7 @@ import time
 import psutil
 
 from . import services
-from .configs import ConfigFile, get_path
+from .configs import ConfigError, ConfigFile, get_path
 from .palworld_api import PalworldApi
 from .satisfactory_api import SatisfactoryApi
 from .sevendays_telnet import SevenDaysTelnet
@@ -42,6 +42,7 @@ class LogFollower:
         self.player_re = re.compile(spec["player"]) if spec.get("player") else None
         self.left_re = re.compile(spec["left"]) if spec.get("left") else None
         self.joined_re = re.compile(spec["joined"]) if spec.get("joined") else None
+        self.empty_re = re.compile(spec["nobody"]) if spec.get("nobody") else None
         self.fact_res = [(f["label"], re.compile(f["pattern"])) for f in spec.get("facts", [])]
         self.file_id = None
         self._reset()
@@ -52,7 +53,7 @@ class LogFollower:
         self.key_lines = collections.deque(maxlen=5000)
         self.total = self.key_total = 0
         self.players, self.ready, self.mtime, self._collecting = [], False, 0, False
-        self.joined, self.facts = [], {}
+        self.joined, self.facts, self.ids = [], {}, {}
 
     def poll(self):
         try:
@@ -89,14 +90,23 @@ class LogFollower:
         if self.ready_re and self.ready_re.search(line):
             self.ready = True
         m = self.joined_re and self.joined_re.search(line)
-        if m and m.group(1) not in self.joined:
-            self.joined.append(m.group(1))
-        if self.left_re:
-            if m and m.group(1) not in self.players:
-                self.players.append(m.group(1))
-            gone = self.left_re.search(line)
-            if gone and gone.group(1) in self.players:
-                self.players.remove(gone.group(1))
+        if m:
+            # Some games only give an ID when someone leaves, so remember whose it is.
+            by_id = "id" in self.joined_re.groupindex
+            name = (m.group("name") if by_id else m.group(1)) or "New player"
+            if name not in self.joined:
+                self.joined.append(name)
+            if self.left_re and name not in self.players:
+                self.players.append(name)
+            if by_id:
+                self.ids[m.group("id")] = name
+        gone = self.left_re and self.left_re.search(line)
+        if gone:
+            name = self.ids.pop(gone.group(1), None) if self.ids else gone.group(1)
+            if name in self.players:
+                self.players.remove(name)
+        if self.empty_re and self.empty_re.search(line):
+            self.players, self.ids = [], {}
         for label, pattern in self.fact_res:
             m = pattern.search(line)
             if m:
@@ -121,6 +131,7 @@ class Server:
         self.log = LogFollower(d["log"], self.dir) if d.get("log") else None
         self.stop_timeout = d.get("stop_timeout", 60)
         self.stop_method = d.get("stop_method", "ctrl_c")
+        self.console = d.get("console")  # commands to type, for servers that don't save on Ctrl+C
         # Some servers get their options from a start script, so they always have to be run through it.
         self.script = os.path.join(self.dir, d["start_script"]) if d.get("needs_script") else None
         self.telnet = SevenDaysTelnet(self.configs[0]) if d.get("telnet") == "7_days" else None
@@ -183,12 +194,31 @@ class Server:
                 pass
         elif snap["service"] and snap["service"]["status"] not in ("stopped", "running"):
             snap["state"] = snap["service"]["status"].replace("_", " ").capitalize()
+        if self.d.get("count_players"):
+            listening, snap["online"] = self._connections() if p else (True, 0)
+            if p and not listening:
+                snap["state"] = "Starting"
         if self.api:
             snap["api"] = self.api.poll(snap["state"] == "Running", self.log.facts.get("Port"))
             snap["online"] = get_path(snap["api"].get("game", {}), ["NumConnectedPlayers"])
         if self.player_api:
             snap["players"], snap["players_unknown"] = self.player_api.players(snap["running"])
         return snap
+
+    def _setting(self, spec):
+        """The current value of the setting a definition points at with "config" and "field"."""
+        c = self.config(spec["config"])
+        try:
+            return c.load(c.files()[0])[0].get(spec["field"])
+        except (ConfigError, OSError, IndexError):
+            return None
+
+    def _connections(self):
+        """(whether the server's port is open, how many are connected to it)."""
+        port = self._setting(self.d["count_players"])
+        mine = [c for c in psutil.net_connections("tcp") if c.laddr and c.laddr.port == port]
+        return (any(c.status == psutil.CONN_LISTEN for c in mine),
+                sum(c.status == psutil.CONN_ESTABLISHED for c in mine))
 
     def installed_build(self):
         path = os.path.join(self.dir, "steamapps", f"appmanifest_{self.d.get('steam_app_id')}.acf")
@@ -201,9 +231,16 @@ class Server:
             return None
 
     # ---- control (call from a worker thread) ----
+    @property
+    def arguments(self):
+        return [a.replace("{install_dir}", self.dir) for a in self.d.get("arguments", [])]
+
     def start(self):
         if self.process():
             raise ServerError(f"{self.name} is already running.")
+        needed = self.d.get("needs_config") and self.config(self.d["needs_config"])
+        if needed and not all(os.path.isfile(p) for p in needed.files()):
+            raise ServerError(f"{self.name} isn't set up yet. Check the {needed.title} tab and click Save, then start it.")
         found = services.list_services()
         service = self.find_service(found)
         if service:
@@ -218,11 +255,15 @@ class Server:
         elif self.script:
             subprocess.Popen(["cmd.exe", "/c", self.script], cwd=self.dir,
                              creationflags=subprocess.CREATE_NEW_CONSOLE)
+        elif self.console:
+            # It reads commands from its console, so it needs a real one.
+            subprocess.Popen([os.path.join(self.dir, self.exe)] + self.arguments, cwd=self.dir,
+                             creationflags=subprocess.CREATE_NEW_CONSOLE)
         else:
             # A child inherits "ignore Ctrl+C", which would break the clean shutdown later.
             ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)
             program = os.path.join(self.dir, self.d.get("launcher") or self.exe)
-            subprocess.Popen([program] + self.d.get("arguments", []), cwd=self.dir,
+            subprocess.Popen([program] + self.arguments, cwd=self.dir,
                              creationflags=ABOVE_NORMAL, stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         end = time.time() + 20
@@ -246,9 +287,27 @@ class Server:
         if active:
             # Windows stops these too (e.g. an uptime monitor); start() brings them back.
             self._resume = services.running_dependents(service["name"], found)
-            services.change([{"op": "stop", "name": service["name"], "timeout": self.stop_timeout + 30}])
+            ops = [{"op": "stop", "name": service["name"], "timeout": self.stop_timeout + 30}]
+            p = self.console and self.process()
+            if p:
+                # Its start script may restart it as soon as it closes, so save here and let the service end it.
+                world = os.path.join(self.dir, self._setting(self.console["saved_file"]) or "")
+                ops.insert(0, {"op": "save", "name": service["name"], "pid": p.pid, "text": self.console["save"],
+                               "file": world, "timeout": self.stop_timeout})
+            services.change(ops)
         p = self.process()
         if not p:
+            return
+        if self.console:
+            if not services.run_typing(p.pid, self.console["stop"]):
+                raise ServerError(f"Couldn't reach {self.name}'s window to stop it safely. If it was started as "
+                                  f"administrator, restart this app as administrator, or type "
+                                  f"{self.console['stop']} in the window yourself.")
+            self._wait_for_exit(p)
+            time.sleep(1.5)
+            if self.process():
+                raise ServerError(f"{self.name} saved and closed, but its start script started it again. Close the "
+                                  "script's window to keep it stopped.")
             return
         if self.stop_method == "window":
             # Same as closing the server's window. Without /f, so it's never ended by force.

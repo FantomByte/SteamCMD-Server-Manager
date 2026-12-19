@@ -1,0 +1,101 @@
+{
+  "id": "terraria",
+  "name": "Terraria",
+  "install_dir": "D:\\Terraria",
+  "executable": "TerrariaServer.exe",
+  "arguments": ["-config", "serverconfig.txt"],
+  "stop_timeout": 90,
+  "console": {"save": "save", "stop": "exit", "saved_file": {"config": "settings", "field": "world"}},
+  "count_players": {"config": "settings", "field": "port"},
+  "service": {
+    "name": "Terraria",
+    "description": "Terraria dedicated server",
+    "note": "Always stop it from this app, which saves the world first. Terraria doesn't save when a service is stopped in other ways or when Windows shuts down.",
+    "stop_note": "Always stop this server from this app, which saves the world first. Terraria doesn't save when its service is stopped in other ways or when Windows shuts down."
+  },
+  "overview": [
+    {"label": "World", "config": "settings", "template": "{worldname}"},
+    {"label": "World file", "config": "settings", "template": "{world}"},
+    {"label": "Port", "config": "settings", "template": "{port}"},
+    {"label": "Player limit", "config": "settings", "template": "{maxplayers}"}
+  ],
+  "configs": [
+    {
+      "id": "settings",
+      "title": "Settings",
+      "format": "ini",
+      "as_text": true,
+      "root": [""],
+      "path": "serverconfig.txt",
+      "sections": [
+        {
+          "title": "Server",
+          "fields": [
+            {"key": "password", "label": "Password", "type": "secret", "pattern": "[^%]*", "pattern_help": "The password can't contain %."},
+            {"key": "maxplayers", "label": "Player limit", "type": "int", "min": 1, "max": 255},
+            {"key": "port", "label": "Port", "type": "int", "default": 7777, "min": 1, "max": 65535, "help": "Forward it as TCP on your router, unless automatic port forwarding works."},
+            {"key": "upnp", "label": "Automatic port forwarding (UPnP)", "type": "bool", "as_number": true, "default": true},
+            {"key": "motd", "label": "Welcome message", "type": "text"},
+            {"key": "secure", "label": "Extra cheat protection", "type": "bool", "as_number": true, "default": false},
+            {"key": "banlist", "label": "Ban list file", "type": "text", "default": "banlist.txt"},
+            {"key": "language", "label": "Server language", "type": "choice", "default": "en-US", "options": [["en-US", "English"], ["de-DE", "German"], ["it-IT", "Italian"], ["fr-FR", "French"], ["es-ES", "Spanish"], ["ru-RU", "Russian"], ["pt-BR", "Portuguese"], ["pl-PL", "Polish"], ["ja-JP", "Japanese"], ["ko-KR", "Korean"], ["zh-Hans", "Chinese (simplified)"], ["zh-Hant", "Chinese (traditional)"]]}
+          ]
+        },
+        {
+          "title": "World",
+          "fields": [
+            {"key": "world", "label": "World file", "type": "text", "pattern": ".+\\.wld", "pattern_help": "The world file has to end in .wld", "help": "The world to play. If the file doesn't exist, a new world is made with the settings below."},
+            {"key": "worldrollbackstokeep", "label": "Backups to keep", "type": "int", "min": 0, "max": 1000},
+            {"key": "worldpath", "label": "Worlds folder", "type": "text"}
+          ]
+        },
+        {
+          "title": "New world",
+          "intro": "Only used when a new world is made. Special seeds are used instead of the seed text.",
+          "fields": [
+            {"key": "worldname", "label": "Name", "type": "text"},
+            {"key": "autocreate", "label": "Size", "type": "choice", "options": [["1", "Small"], ["2", "Medium"], ["3", "Large"]]},
+            {"key": "difficulty", "label": "Difficulty", "type": "choice", "default": "0", "options": [["0", "Classic"], ["1", "Expert"], ["2", "Master"], ["3", "Journey"]]},
+            {"key": "seed", "label": "Seed", "type": "text", "default": "", "help": "Leave it empty for a random world."},
+            {"key": "seed_drunk", "label": "Special seed: Drunk world", "type": "bool", "as_number": true, "default": false},
+            {"key": "seed_notthebees", "label": "Special seed: Not the Bees", "type": "bool", "as_number": true, "default": false},
+            {"key": "seed_fortheworthy", "label": "Special seed: For the Worthy", "type": "bool", "as_number": true, "default": false},
+            {"key": "seed_celebration", "label": "Special seed: Celebration", "type": "bool", "as_number": true, "default": false},
+            {"key": "seed_theconstant", "label": "Special seed: The Constant", "type": "bool", "as_number": true, "default": false},
+            {"key": "seed_notraps", "label": "Special seed: No Traps", "type": "bool", "as_number": true, "default": false},
+            {"key": "seed_remix", "label": "Special seed: Don't Dig Up", "type": "bool", "as_number": true, "default": false},
+            {"key": "seed_zenith", "label": "Special seed: Get Fixed Boi", "type": "bool", "as_number": true, "default": false}
+          ]
+        },
+        {
+          "title": "Performance",
+          "fields": [
+            {"key": "priority", "label": "Windows priority", "type": "choice", "default": "3", "options": [["0", "Realtime"], ["1", "High"], ["2", "Above normal"], ["3", "Normal"], ["4", "Below normal"], ["5", "Idle"]]},
+            {"key": "npcstream", "label": "Smoother enemies", "type": "int", "min": 0, "max": 1000, "default": 60, "help": "Lower is smoother but sends more data. 0 is off."},
+            {"key": "slowliquids", "label": "Fewer moving liquids", "type": "bool", "as_number": true, "default": false, "help": "May reduce lag, but liquids take longer to settle."}
+          ]
+        },
+        {
+          "title": "Journey mode: who can use each power",
+          "fields": [
+            {"key": "journeypermission_time_setfrozen", "label": "Freeze time", "type": "choice", "default": "2", "options": [["0", "Nobody"], ["1", "Only the host"], ["2", "Everyone"]]},
+            {"key": "journeypermission_time_setspeed", "label": "Change the speed of time", "type": "choice", "default": "2", "options": [["0", "Nobody"], ["1", "Only the host"], ["2", "Everyone"]]},
+            {"key": "journeypermission_time_setdawn", "label": "Set dawn", "type": "choice", "default": "2", "options": [["0", "Nobody"], ["1", "Only the host"], ["2", "Everyone"]]},
+            {"key": "journeypermission_time_setnoon", "label": "Set noon", "type": "choice", "default": "2", "options": [["0", "Nobody"], ["1", "Only the host"], ["2", "Everyone"]]},
+            {"key": "journeypermission_time_setdusk", "label": "Set dusk", "type": "choice", "default": "2", "options": [["0", "Nobody"], ["1", "Only the host"], ["2", "Everyone"]]},
+            {"key": "journeypermission_time_setmidnight", "label": "Set midnight", "type": "choice", "default": "2", "options": [["0", "Nobody"], ["1", "Only the host"], ["2", "Everyone"]]},
+            {"key": "journeypermission_godmode", "label": "God mode", "type": "choice", "default": "2", "options": [["0", "Nobody"], ["1", "Only the host"], ["2", "Everyone"]]},
+            {"key": "journeypermission_setdifficulty", "label": "Change difficulty", "type": "choice", "default": "2", "options": [["0", "Nobody"], ["1", "Only the host"], ["2", "Everyone"]]},
+            {"key": "journeypermission_setspawnrate", "label": "Change enemy spawn rate", "type": "choice", "default": "2", "options": [["0", "Nobody"], ["1", "Only the host"], ["2", "Everyone"]]},
+            {"key": "journeypermission_increaseplacementrange", "label": "Longer building range", "type": "choice", "default": "2", "options": [["0", "Nobody"], ["1", "Only the host"], ["2", "Everyone"]]},
+            {"key": "journeypermission_wind_setstrength", "label": "Change wind", "type": "choice", "default": "2", "options": [["0", "Nobody"], ["1", "Only the host"], ["2", "Everyone"]]},
+            {"key": "journeypermission_wind_setfrozen", "label": "Freeze wind", "type": "choice", "default": "2", "options": [["0", "Nobody"], ["1", "Only the host"], ["2", "Everyone"]]},
+            {"key": "journeypermission_rain_setstrength", "label": "Change rain", "type": "choice", "default": "2", "options": [["0", "Nobody"], ["1", "Only the host"], ["2", "Everyone"]]},
+            {"key": "journeypermission_rain_setfrozen", "label": "Freeze rain", "type": "choice", "default": "2", "options": [["0", "Nobody"], ["1", "Only the host"], ["2", "Everyone"]]},
+            {"key": "journeypermission_biomespread_setfrozen", "label": "Stop biome spread", "type": "choice", "default": "2", "options": [["0", "Nobody"], ["1", "Only the host"], ["2", "Everyone"]]}
+          ]
+        }
+      ]
+    }
+  ]
+}

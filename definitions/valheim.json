@@ -1,0 +1,89 @@
+{
+  "id": "valheim",
+  "name": "Valheim",
+  "install_dir": "D:\\Valheim",
+  "executable": "valheim_server.exe",
+  "start_script": "Valheim_Server_Start(Custom).bat",
+  "needs_script": true,
+  "edit_script": "Valheim_Server_Start(Custom).bat",
+  "steam_app_id": 896660,
+  "stop_timeout": 90,
+  "service": {
+    "name": "Valheim",
+    "description": "Valheim dedicated server",
+    "note": "Worlds are kept in the profile of the Windows account that runs the server. Under Local System it would start an empty world."
+  },
+  "log": {
+    "path": "BepInEx\\LogOutput.log",
+    "tidy": [["^\\[(\\w+) *: *(?:Unity Log)?([^\\]]*)\\] ", "\\1  \\2  "], [" {3,}", "  "]],
+    "note": "This is the BepInEx log, so it only exists while the mod loader is installed.",
+    "important": "Game server connected|Valheim version|LoadWorld:|Got character ZDOID|World saved|OnApplicationQuit|newer version|is outdated|^(?:Error|Fatal)(?!.*(?:shader|Shader|render path|AsyncResource|cinematic|Video))",
+    "ready": "Game server connected\\s*$",
+    "joined": "Got character ZDOID from (?P<name>.+?) : (?P<id>-?[1-9]\\d*):",
+    "left": "Destroying abandoned non persistent zdo .* owner (-?\\d+)",
+    "nobody": " Connections 0 ZDOS",
+    "facts": [{"label": "Version at last start", "pattern": "Valheim version: (\\S+)"}]
+  },
+  "overview": [
+    {"label": "Server name", "config": "options", "template": "{name}"},
+    {"label": "World", "config": "options", "template": "{world}"},
+    {"label": "Port", "config": "options", "template": "{port}"},
+    {"label": "Version at last start", "from_log": true}
+  ],
+  "configs": [
+    {
+      "id": "options",
+      "title": "Settings",
+      "format": "batch_options",
+      "path": "Valheim_Server_Start(Custom).bat",
+      "program": "valheim_server",
+      "two_words": ["modifier"],
+      "switches": ["setkey"],
+      "first": ["preset"],
+      "intro": "These are the options in your start script, Valheim_Server_Start(Custom).bat. Ones that aren't in it yet show the game's default, and are only added if you change them. Mods have their own files in BepInEx\\config.",
+      "hidden": [["nographics"], ["batchmode"]],
+      "rules": [
+        {"type": "not_inside", "text": "password", "other": "name", "message": "The password can't be part of the server name. Valheim refuses to start."}
+      ],
+      "sections": [
+        {
+          "title": "Server",
+          "fields": [
+            {"key": "name", "label": "Server name", "type": "text", "pattern": ".+", "pattern_help": "Enter a server name."},
+            {"key": "password", "label": "Password", "type": "secret", "pattern": ".{5,}", "pattern_help": "The password needs at least 5 characters."},
+            {"key": "port", "label": "Port", "type": "int", "min": 1, "max": 65534, "default": 2456, "help": "Valheim also uses the next port up. Forward both as UDP on your router, unless crossplay is on."},
+            {"key": "public", "label": "Show in the server list", "type": "choice", "options": [["1", "Yes"], ["0", "No"]], "default": "1", "help": "Hidden servers can still be joined by address."},
+            {"key": "crossplay", "label": "Crossplay", "type": "bool", "default": false, "help": "Lets Xbox and other non-Steam players join, through a relay. Mods may not work for them."}
+          ]
+        },
+        {
+          "title": "World",
+          "fields": [
+            {"key": "world", "label": "World", "type": "text", "pattern": "[^\\\\/:*?\"<>|]+", "pattern_help": "Enter a world name without \\ / : * ? \" < > |", "help": "The name of the world to load. A name you haven't used starts a new world."},
+            {"key": "savedir", "label": "Save folder", "type": "text", "default": "", "help": "Leave it empty for the usual place: the profile of the account that runs the server. Changing this doesn't move your world."},
+            {"key": "saveinterval", "label": "Seconds between saves", "type": "int", "min": 60, "max": 86400, "default": 1800},
+            {"key": "backups", "label": "Automatic backups to keep", "type": "int", "min": 0, "max": 100, "default": 4},
+            {"key": "backupshort", "label": "Seconds before the first backup", "type": "int", "min": 60, "max": 2000000, "default": 7200},
+            {"key": "backuplong", "label": "Seconds between later backups", "type": "int", "min": 60, "max": 2000000, "default": 43200}
+          ]
+        },
+        {
+          "title": "Difficulty",
+          "intro": "Valheim stores these in the world. Taking one out of the script later doesn't undo it.",
+          "fields": [
+            {"key": "preset", "label": "Preset", "type": "choice", "options": [["", "Leave as it is"], ["normal", "Normal"], ["casual", "Casual"], ["easy", "Easy"], ["hard", "Hard"], ["hardcore", "Hardcore"], ["immersive", "Immersive"], ["hammer", "Hammer"]], "default": "", "help": "Replaces any difficulty the world already had, at every start."},
+            {"key": "modifier combat", "label": "Combat", "type": "choice", "options": [["", "Leave as it is"], ["veryeasy", "Very easy"], ["easy", "Easy"], ["hard", "Hard"], ["veryhard", "Very hard"]], "default": ""},
+            {"key": "modifier deathpenalty", "label": "Death penalty", "type": "choice", "options": [["", "Leave as it is"], ["casual", "Casual"], ["veryeasy", "Very easy"], ["easy", "Easy"], ["hard", "Hard"], ["hardcore", "Hardcore"]], "default": ""},
+            {"key": "modifier resources", "label": "Resources", "type": "choice", "options": [["", "Leave as it is"], ["muchless", "Much less"], ["less", "Less"], ["more", "More"], ["muchmore", "Much more"], ["most", "Most"]], "default": ""},
+            {"key": "modifier raids", "label": "Raids", "type": "choice", "options": [["", "Leave as it is"], ["none", "None"], ["muchless", "Much less"], ["less", "Less"], ["more", "More"], ["muchmore", "Much more"]], "default": ""},
+            {"key": "modifier portals", "label": "Portals", "type": "choice", "options": [["", "Leave as it is"], ["casual", "Casual"], ["hard", "Hard"], ["veryhard", "Very hard"]], "default": ""},
+            {"key": "setkey nobuildcost", "label": "No build cost", "type": "bool", "default": false},
+            {"key": "setkey playerevents", "label": "Raids based on each player's progress", "type": "bool", "default": false},
+            {"key": "setkey passivemobs", "label": "Enemies don't attack first", "type": "bool", "default": false},
+            {"key": "setkey nomap", "label": "No map", "type": "bool", "default": false}
+          ]
+        }
+      ]
+    }
+  ]
+}

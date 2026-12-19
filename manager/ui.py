@@ -448,8 +448,9 @@ class ServerPage(W.QWidget):
             self.facts.append((item, label, value, copy))
         col.addWidget(box)
         log = self.server.log
-        self.tracks_players = not log or bool(log.player_re or log.left_re)
-        players = W.QGroupBox("Players online" if self.tracks_players else "Joined since the server started")
+        self.counts_players = bool(self.server.d.get("count_players"))
+        self.tracks_players = not self.counts_players and (not log or bool(log.player_re or log.left_re))
+        players = W.QGroupBox("Players online" if self.tracks_players or self.counts_players else "Joined since the server started")
         pl = W.QVBoxLayout(players)
         self.players = W.QLabel("", wordWrap=True, textFormat=QtCore.Qt.PlainText)
         pl.addWidget(self.players)
@@ -517,6 +518,10 @@ class ServerPage(W.QWidget):
         text = "\n".join(names) if names else nobody if self.snap["running"] else "The server is stopped."
         if names and not self.tracks_players:
             text += "\n\nThe log doesn't say when people leave, so some of them may have gone."
+        if self.counts_players and self.snap["running"]:
+            n = self.snap["online"]
+            text = (f"{n} player{'s' if n != 1 else ''} connected. This server doesn't share their names with the app."
+                    if n else "Nobody is connected.")
         self.players.setText(text)
 
     # ---- log ----
@@ -618,9 +623,9 @@ class ServerPage(W.QWidget):
         if not name or "/" in name or "\\" in name:
             return W.QMessageBox.warning(self, "Check the name", "Enter a service name without slashes.")
         op = {"op": "install", "nssm": services.find_nssm(), "name": name, "application": s.script or s.exe,
-              "directory": s.dir, "arguments": "" if s.script else subprocess.list2cmdline(d.get("arguments", [])),
+              "directory": s.dir, "arguments": "" if s.script else subprocess.list2cmdline(s.arguments),
               "description": d.get("service", {}).get("description"), "start": self.svc_start.currentData(),
-              "stop_timeout": s.stop_timeout, "stop_method": s.stop_method, "priority": "ABOVE_NORMAL_PRIORITY_CLASS"}
+              "stop_timeout": None if s.console else s.stop_timeout, "stop_method": s.stop_method, "priority": "ABOVE_NORMAL_PRIORITY_CLASS"}
         self.win.run_job(f"Creating the {name} service", lambda _: services.change([op]))
 
     def fix_wait(self):
@@ -645,11 +650,14 @@ class ServerPage(W.QWidget):
                          "Restart it to switch over.")
             self.svc_info.setText(text)
             wait = s["stop_wait"][services.STOP_SETTINGS[self.server.stop_method]]
-            short = wait < self.server.stop_timeout * 1000
+            short = wait < self.server.stop_timeout * 1000 and not self.server.console
             self.wait_note.setText(f"NSSM gives this server {wait / 1000:g} seconds to save and close before "
                                    "ending it by force. A longer wait protects your save. It applies from the next "
                                    "time the service starts, and stopping may then take that long.")
-            self.wait_note.setVisible(short)
+            note = self.server.d.get("service", {}).get("stop_note")
+            if note:
+                self.wait_note.setText(note)
+            self.wait_note.setVisible(short or bool(note))
             self.wait_fix.setVisible(short)
             self.wait_fix.setEnabled(not self.win.job)
             if not self.svc_mode.view().isVisible() and not self.win.job:
@@ -751,7 +759,7 @@ class ServerPage(W.QWidget):
 
     def save(self, form):
         changes, s = form.changes(), self.server
-        if not changes or form.problems():
+        if not (changes or form.is_new) or form.problems():
             return
         if self.snap["running"] and not self.confirm_interrupt("Restart", "Your changes are saved while it's stopped."):
             return

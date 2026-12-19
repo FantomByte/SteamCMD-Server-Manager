@@ -3,7 +3,7 @@ import os
 
 from PyQt5 import QtCore, QtWidgets as W
 
-from .configs import ConfigError
+from .configs import KEPT, ConfigError
 
 
 class NoScroll(QtCore.QObject):
@@ -29,6 +29,10 @@ class SecretEdit(W.QWidget):
         self.edit.textChanged.connect(self.textChanged)
         row.addWidget(self.edit, 1)
         row.addWidget(self.show_button)
+
+    def allow_show(self, _):
+        """A password the game has scrambled can't be shown."""
+        self.show_button.setEnabled(self.edit.text() != KEPT)
 
     def _toggle(self, on):
         self.edit.setEchoMode(W.QLineEdit.Normal if on else W.QLineEdit.Password)
@@ -197,7 +201,7 @@ class ConfigForm(W.QWidget):
             w.valueChanged.connect(changed)
         elif kind in ("choice", "file_choice"):
             w = W.QComboBox()
-            options = (f["options"] if kind == "choice"
+            options = (self.config.options(f) if kind == "choice"
                        else [(v, label) for v, label, _ in self.server.config(f["from_config"]).choices()])
             for v, label in options:
                 w.addItem(label, v)
@@ -208,8 +212,10 @@ class ConfigForm(W.QWidget):
             w.setFocusPolicy(QtCore.Qt.StrongFocus)
             w.installEventFilter(self.no_scroll)
             w.currentIndexChanged.connect(changed)
-        elif kind == "secret":
+        elif kind in ("secret", "hashed"):
             w = SecretEdit()
+            if kind == "hashed":
+                w.textChanged.connect(w.allow_show)
             w.edit.setText(value or "")
             w.textChanged.connect(changed)
         elif kind == "readonly":
@@ -279,15 +285,16 @@ class ConfigForm(W.QWidget):
 
     def changed(self):
         count, problems = len(self.changes()), self.problems()
+        self.is_new = bool(self.widgets) and self.config.is_new(self.path)
         self.warning.setText("\n".join(problems))
         self.warning.setVisible(bool(problems))
         self.save.setText("Stop, save and restart" if self.running else "Save")
-        self.save.setEnabled(bool(count) and not problems and not self.busy)
+        self.save.setEnabled(bool(count or self.is_new) and not problems and not self.busy)
         self.discard.setEnabled(bool(count) and not self.busy)
         if count:
             text = f"{count} unsaved change{'s' if count > 1 else ''}."
             if self.running:
                 text += " The server has to be stopped to save."
         else:
-            text = ""
+            text = "This file doesn't exist yet. Save creates it." if self.is_new else ""
         self.note.setText(text)
