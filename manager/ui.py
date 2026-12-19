@@ -17,6 +17,7 @@ from .api_page import ApiPage
 from .config_form import ConfigForm
 from .servers import BASE, load_games, load_servers, make_server
 from .steamcmd_page import SteamCmdPage
+from .update_dialog import UpdateButton
 
 LIGHT = dict(bg="#f4f5f6", panel="#ffffff", text="#1c2226", muted="#5c6870", line="#d5dade", accent="#1f6f78",
              accent_text="#ffffff", select="#dcebed", warn_bg="#fdf0d5", warn_text="#6b4700")
@@ -863,6 +864,8 @@ class Window(W.QMainWindow):
             b = W.QPushButton("Run as administrator", clicked=self.relaunch)
             b.setToolTip("Without this, Windows asks for permission each time you change a service.")
             col.addWidget(b)
+        self.update_button = UpdateButton(self)
+        col.addWidget(self.update_button)
         row.addWidget(side)
         self.stack = W.QStackedWidget()
         row.addWidget(self.stack, 1)
@@ -978,7 +981,7 @@ class Window(W.QMainWindow):
             op = {"op": "remove", "name": s["name"], "nssm": s["nssm"]}
             self.run_job(f"Removing {s['display']}", lambda _: services.change([op]))
 
-    def run_job(self, title, work, report=None, done=None, background=False):
+    def run_job(self, title, work, report=None, done=None, background=False, failed=None):
         """Runs one thing at a time. A long download goes in the background, so servers can still be used."""
         slot = "download" if background else "job"
         if getattr(self, slot):
@@ -999,6 +1002,8 @@ class Window(W.QMainWindow):
             self.poller.wake.release()
             if error:
                 W.QMessageBox.warning(self, title, error)
+                if failed:
+                    failed()
         job.finished_ok.connect(lambda: end(f"{title}: done"))
         job.failed.connect(lambda e: end(f"{title}: didn't finish", e))
         job.start()
@@ -1025,12 +1030,14 @@ class Window(W.QMainWindow):
         self.steamcmd_page.refresh()
         self.add_page.refresh()
 
+    def unsaved(self):
+        return any(f.changes() for p in self.pages.values() for f in p.forms + [p.api_page] if f)
+
     def closeEvent(self, event):
         if self.job or self.download:
             W.QMessageBox.information(self, "Still working", "Wait for the current step to finish, then close.")
             return event.ignore()
-        unsaved = any(f.changes() for p in self.pages.values() for f in p.forms + [p.api_page] if f)
-        if unsaved and not self.ask("Close without saving?", "Your unsaved settings will be lost.", "Close"):
+        if self.unsaved() and not self.ask("Close without saving?", "Your unsaved settings will be lost.", "Close"):
             return event.ignore()
         self.poller.stop()
         event.accept()
@@ -1060,6 +1067,7 @@ def start():
 def run():
     app, window = start()
     window.show()
+    window.update_button.begin()
     return app.exec_()
 
 

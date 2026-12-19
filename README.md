@@ -12,7 +12,11 @@ Download `SteamCMD-Server-Manager.exe` from the
 first time, it opens the **Add a server** page. The app isn't code-signed, so Windows may warn about it: click
 **More info**, then **Run anyway**.
 
-To update, close the app and replace the `.exe`. Your server list, backups and API tokens are kept separately, in
+The app checks GitHub for a new version when it opens and every few hours, and the button at the bottom left then offers
+the update. Click that button any time to check, or to turn automatic checks off. Checking only works while this
+repository is public. To update by hand, close the app and replace the `.exe`.
+
+Your server list, backups and API tokens are kept separately, in
 `%LOCALAPPDATA%\SteamCMD Server Manager`. To keep them next to the `.exe` instead, put a `settings.json` there, containing
 just `{}` if you're starting fresh.
 
@@ -117,7 +121,8 @@ To build the `.exe`, run `py -3.12 -m pip install -r requirements-build.txt`, th
 ends up in `dist`.
 
 To publish a release, set the version in `manager/__init__.py`, describe it in `release-notes.md`, commit, and push a tag
-such as `v1.0.1`. GitHub then runs the tests, builds the `.exe` and publishes it.
+such as `v1.0.1`. GitHub then runs the tests, builds the `.exe` and publishes it. Everyone's app offers the
+update after that. Keep the file name `SteamCMD-Server-Manager.exe`, because the updater looks for it.
 
 ## License
 
