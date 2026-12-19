@@ -3,7 +3,8 @@ companion tool for managing SteamCMD Dedicated Servers. Can be used to manage ex
 
 A Windows desktop app that starts, stops, configures and updates dedicated servers, and manages the services that run
 them through [NSSM](https://nssm.cc). It supports Windrose, Satisfactory, Palworld, 7 Days to Die, Core Keeper,
-Space Engineers, StarRupture, Valheim, V Rising and Terraria so far. Other games can be added with a definition file.
+Space Engineers, StarRupture, Valheim, V Rising and Terraria so far. Any other
+dedicated server on Steam can be added by its App ID, with fewer features.
 
 ## Setup
 
@@ -34,6 +35,12 @@ first. Servers are downloaded with SteamCMD, which the **SteamCMD** page can ins
 terraria.org). The app then creates a start script if the game needs one. If you stop a download, install to the same
 folder again to carry on.
 
+**Another Steam game:** choose **Another game (Steam App ID)…** and enter the App ID of its dedicated server, not of the game
+itself. [SteamDB](https://steamdb.info) lists them. After the download, check which program is the server and enter its options,
+which the game's own server guide lists. The app can then start, stop and update it and run it as a service, but has no settings
+page or player list for it. It can't install servers that Steam only gives to accounts that own the game. Choosing the folder
+of a server the app doesn't know adds it in the same way.
+
 You can add several servers of the same game. Give each its own ports in its settings.
 
 **App settings** on a server's Overview tab changes its name, folder or start script. **Remove from app** leaves the
@@ -53,14 +60,45 @@ If a server hasn't been updated for a long time, Steam may no longer have the de
 app then has it compare the files themselves instead. Don't delete a server's folder to get past this, as many games keep
 their worlds in it.
 
-### UE4SS for Palworld
+## Mods
 
-The **UE4SS** tab installs and updates the [Palworld edition of UE4SS](https://github.com/Okaetsu/RE-UE4SS), which loads
-script mods, and can turn it off if a mod stops the server from starting. Your mods and settings are kept, and what was
-there is copied to the server's backups first. It can also be updated along with the game.
+The **Mods** tab lists a server's mods. It also installs, updates and turns off the tool that loads them:
+
+| Game | Tool | Mods the app can add and update |
+| --- | --- | --- |
+| Palworld | [UE4SS, Palworld edition](https://github.com/Okaetsu/RE-UE4SS) | None |
+| Windrose | [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) | None |
+| StarRupture | [StarRupture ModLoader](https://github.com/StarRupture-ModLoader/StarRupture-ModLoader) | None. Many update themselves |
+| Valheim, V Rising | BepInEx | From Thunderstore |
+| Satisfactory | Satisfactory Mod Loader | From ficsit.app |
+| Terraria | [TShock](https://github.com/Pryaxis/TShock) | None |
+| 7 Days to Die, Core Keeper | None needed | None |
+| Space Engineers | None needed | None. The game updates its Workshop mods itself |
+
+What was there is copied to the server's backups first, and your mods and settings are kept. If a mod stops the server from
+starting, turn the tool off here. Tools and mods can also be updated along with the game.
+
+To add a mod from Thunderstore or ficsit.app, paste the address of its page. Mods it needs come along. Mods you put there by hand
+are listed but can't be matched to a page: add them by their address once, and the app replaces the loose file and keeps it
+updated. Thunderstore doesn't publish checksums, so those downloads can't be checked any further. A new version of a game or tool can break
+mods until their makers update them.
+
+TShock needs the .NET Runtime it was made for, and the app says which one if it's missing.
+
+## Uptime Kuma
+
+The **Uptime Kuma** page turns on a small status page with an address for each server. Add one to Uptime Kuma as an **HTTP(s)**
+monitor: it answers 200 while the server is running or starting, and 503 when it isn't, also if you stopped it yourself. Allow a
+few retries so that updates and restarts don't set off an alert. `/status` lists all servers as JSON, and `/` shows them as a page.
+
+It runs as a Windows scheduled task, so it works while the app is closed and when nobody is signed in. It can only be read from
+this PC unless you choose **My network**, which opens its port in Windows Firewall for Uptime Kuma's address or your local
+network. It shows server names, whether they're up and how many are playing, without a password, so don't forward its port on
+your router. Up means that the server's program is running, not that players can connect.
 
 ## Good to know
 
+- Each game's picture and icon come from Steam and are kept in the `art` folder next to your server list.
 - Closing the app doesn't stop any server.
 - Changing a service needs administrator rights. Windows asks each time, unless you choose
   **Run as administrator** in the app.
@@ -102,6 +140,8 @@ new one. The main parts:
 | `size_gb` | About how much space a new install needs. |
 | `setup` | What to do after installing: `folders` and `files` to create, and `values` to fill in for each config. |
 | `after_install` | What to tell the user once it's installed. |
+| `brand` | The Steam App ID and icon of the game itself, for its pictures, and its colour. |
+| `mods` | The Mods tab: the `tool` that loads mods and where it comes from, and the folder to `list`. `valheim.json` is the example for tools that are unpacked over the server. |
 | `launcher` | Program that starts `executable`, if the game has a separate one. |
 | `branches` | Steam versions to offer on the Update tab. |
 | `start_script`, `needs_script` | The script that starts the server. Set `needs_script` to `true` if the server always has to be started through it. |

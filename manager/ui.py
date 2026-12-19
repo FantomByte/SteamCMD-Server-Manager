@@ -5,19 +5,21 @@ import os
 import ssl
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import winreg
 
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 
-from . import __version__, auto_update, configs, paths, services, settings, steamcmd
+from . import __version__, art, auto_update, configs, paths, services, settings, status, steamcmd
 from .add_page import AddPage, ServerDialog, pick_nssm
 from .api_page import ApiPage
 from .config_form import ConfigForm
-from .servers import BASE, load_games, load_servers, make_server
+from .servers import BASE, ServerError, game_for, load_games, load_servers, make_server
 from .steamcmd_page import SteamCmdPage
-from .ue4ss_page import Ue4ssPage
+from .mods_page import ModsPage
+from .status_page import StatusPage
 from .update_dialog import UpdateButton
 from .updates_page import UpdatesPage
 
@@ -396,6 +398,11 @@ class ServerPage(W.QWidget):
         layout = W.QVBoxLayout(self)
         layout.setContentsMargins(26, 22, 26, 18)
         head = W.QHBoxLayout()
+        head.setSpacing(16)
+        self.brand, self.picture = server.d.get("brand", {}), W.QLabel()
+        head.addWidget(self.picture, 0, QtCore.Qt.AlignTop)
+        self.setStyleSheet(art.style(art.color_of(self.brand, server.name), theme()["bg"]))
+        self.show_art()
         names = W.QVBoxLayout()
         names.addWidget(W.QLabel(server.name, objectName="title"))
         self.status = W.QLabel("Checking…", objectName="muted")
@@ -421,14 +428,17 @@ class ServerPage(W.QWidget):
             self.tabs.addTab(self.api_page, "In-game settings")
         if server.log:
             self.tabs.addTab(self._log(), "Log")
-        self.ue4ss_page = Ue4ssPage(window, server, self) if server.d.get("ue4ss") else None
-        if self.ue4ss_page:
-            self.tabs.addTab(self.ue4ss_page, "UE4SS")
+        self.mods_page = ModsPage(window, server, self) if server.d.get("mods") else None
+        if self.mods_page:
+            self.tabs.addTab(self.mods_page, "Mods")
         self.tabs.addTab(self._service(), "Service")
         if server.d.get("steam_app_id"):
             self.tabs.addTab(self._update(), "Update")
         self.tabs.currentChanged.connect(lambda _: self.show_log())
         self.set_buttons()
+
+    def show_art(self):
+        self.picture.setPixmap(art.header(self.brand, self.server.name, self.devicePixelRatioF()))
 
     # ---- overview ----
     def _overview(self):
@@ -459,9 +469,10 @@ class ServerPage(W.QWidget):
             form.addRow(label, row)
             self.facts.append((item, label, value, copy))
         col.addWidget(box)
+        box.setVisible(bool(self.facts))
         log = self.server.log
         self.counts_players = bool(self.server.d.get("count_players"))
-        self.tracks_players = not self.counts_players and (not log or bool(log.player_re or log.left_re))
+        self.tracks_players = not self.counts_players and (not log or "custom" in self.server.d or bool(log.player_re or log.left_re))
         players = W.QGroupBox("Players online" if self.tracks_players or self.counts_players else "Joined since the server started")
         pl = W.QVBoxLayout(players)
         self.players = W.QLabel("", wordWrap=True, textFormat=QtCore.Qt.PlainText)
@@ -641,8 +652,8 @@ class ServerPage(W.QWidget):
         nssm = pick_nssm(self.win)
         if not nssm:
             return
-        op = {"op": "install", "nssm": nssm, "name": name, "application": s.script or s.exe,
-              "directory": s.dir, "arguments": "" if s.script else subprocess.list2cmdline(s.arguments),
+        op = {"op": "install", "nssm": nssm, "name": name, "application": s.exe if s.modded else s.script or s.exe,
+              "directory": s.dir, "arguments": "" if s.script and not s.modded else s.command_line,
               "description": d.get("service", {}).get("description"), "start": self.svc_start.currentData(),
               "stop_timeout": None if s.console else s.stop_timeout, "stop_method": s.stop_method, "priority": "ABOVE_NORMAL_PRIORITY_CLASS"}
         self.win.run_job(f"Creating the {name} service", lambda _: services.change([op]))
@@ -854,8 +865,8 @@ class ServerPage(W.QWidget):
             f.set_state(snap["running"], bool(self.win.job))
         if self.api_page:
             self.api_page.set_state(snap["api"], bool(self.win.job))
-        if self.ue4ss_page and (self.ue4ss_page.isVisible() or not self.win.job):
-            self.ue4ss_page.refresh()
+        if self.mods_page and (self.mods_page.isVisible() or not self.win.job):
+            self.mods_page.refresh()
         if self.server.d.get("steam_app_id"):
             b = snap["build"]
             when = datetime.datetime.fromtimestamp(b["updated"]).strftime("%d %B %Y, %H:%M") if b else ""
@@ -896,6 +907,8 @@ class Window(W.QMainWindow):
         col = W.QVBoxLayout(side)
         col.setContentsMargins(10, 16, 10, 12)
         self.nav = W.QListWidget(objectName="nav")
+        self.nav.setIconSize(QtCore.QSize(26, 26))
+        self.icons, self.edge = {}, theme()["panel"]
         col.addWidget(self.nav, 1)
         if services.is_admin():
             col.addWidget(W.QLabel("Running as administrator", objectName="muted"))
@@ -911,7 +924,7 @@ class Window(W.QMainWindow):
         self.pages = {}
         for s in self.servers:
             self.pages[s.id] = page = ServerPage(self, s)
-            self.nav.addItem(W.QListWidgetItem(dot(STATE_COLORS["Stopped"]), s.name))
+            self.nav.addItem(W.QListWidgetItem(self.icon(s, "Stopped"), s.name))
             self.stack.addWidget(page)
         self.services_page = ServicesPage(self)
         self.nav.addItem("All services")
@@ -919,6 +932,9 @@ class Window(W.QMainWindow):
         self.updates_page = UpdatesPage(self)
         self.nav.addItem("Game updates")
         self.stack.addWidget(self.updates_page)
+        self.status_page = StatusPage(self)
+        self.nav.addItem("Uptime Kuma")
+        self.stack.addWidget(self.status_page)
         self.steamcmd_page = SteamCmdPage(self)
         self.nav.addItem("SteamCMD")
         self.stack.addWidget(self.steamcmd_page)
@@ -929,12 +945,31 @@ class Window(W.QMainWindow):
         self.nav.setCurrentRow(0)
         if not self.servers:
             self.show_page(self.add_page)
+        self.art = art.Loader()
+        self.art.ready.connect(self.new_art)
         self.poller = Poller(self.servers)
         self.poller.ready.connect(self.refresh)
         self.poller.start()
         if errors:
             QtCore.QTimer.singleShot(0, lambda: W.QMessageBox.warning(
                 self, "Some servers couldn't be loaded", "\n".join(errors)))
+
+    def icon(self, server, state):
+        key = server.id, server.name, STATE_COLORS.get(state, "#d08a1d")
+        if key not in self.icons:
+            self.icons[key] = art.icon(server.d.get("brand", {}), server.name, key[2], self.edge)
+        return self.icons[key]
+
+    def load_art(self):
+        brands = {s.d["brand"]["app"]: s.d["brand"] for s in self.servers if s.d.get("brand")}
+        self.art.load(brands.values())
+
+    def new_art(self, app):
+        self.icons.clear()
+        for page in self.pages.values():
+            if page.brand.get("app") == app:
+                page.show_art()
+        self.redraw()
 
     def relaunch(self):
         try:
@@ -971,9 +1006,9 @@ class Window(W.QMainWindow):
     def put_server(self, entry, show=True):
         """Saves a new or changed server and shows it. Returns whether that worked."""
         try:
-            server = make_server(self.games[entry["game"]], entry)
+            server = make_server(game_for(self.games, entry), entry)
             settings.put_server(entry)
-        except (OSError, settings.SettingsError, configs.ConfigError) as e:
+        except (OSError, settings.SettingsError, configs.ConfigError, ServerError) as e:
             W.QMessageBox.warning(self, "Not saved", str(e))
             return False
         current = self.stack.currentWidget()
@@ -983,8 +1018,9 @@ class Window(W.QMainWindow):
         self.servers = self.servers[:row] + [server] + self.servers[row:]
         self.pages[server.id] = page = ServerPage(self, server)
         self.stack.insertWidget(row, page)
-        self.nav.insertItem(row, W.QListWidgetItem(dot(STATE_COLORS["Stopped"]), server.name))
+        self.nav.insertItem(row, W.QListWidgetItem(self.icon(server, "Stopped"), server.name))
         self._after_change(page if show or current is old else current)
+        self.load_art()
         return True
 
     def _after_change(self, page):
@@ -1001,7 +1037,7 @@ class Window(W.QMainWindow):
                                              if not self.job else "Wait for the current step to finish first.")
         entry = next((e for e in settings.servers() if e.get("id") == server.id), None)
         if entry:
-            dialog = ServerDialog(self, self.games[server.game], {**entry, "name": server.name}, adding=False)
+            dialog = ServerDialog(self, game_for(self.games, entry), {**entry, "name": server.name}, adding=False)
             if dialog.exec_():
                 self.put_server(dialog.entry)
 
@@ -1066,10 +1102,11 @@ class Window(W.QMainWindow):
             if not snap:
                 continue  # just added
             self.pages[s.id].refresh(snap)
-            self.nav.item(i).setIcon(dot(STATE_COLORS.get(snap["state"], "#d08a1d")))
+            self.nav.item(i).setIcon(self.icon(s, snap["state"]))
             self.nav.item(i).setToolTip(snap["state"])
         self.services_page.refresh(self.last["services"])
         self.updates_page.refresh()
+        self.status_page.buttons()
         self.steamcmd_page.refresh()
         self.add_page.refresh()
 
@@ -1097,7 +1134,7 @@ def start():
     for role, key in ((QtGui.QPalette.Window, "bg"), (QtGui.QPalette.Base, "panel"), (QtGui.QPalette.Button, "panel"),
                       (QtGui.QPalette.Text, "text"), (QtGui.QPalette.WindowText, "text"),
                       (QtGui.QPalette.ButtonText, "text"), (QtGui.QPalette.Highlight, "accent"),
-                      (QtGui.QPalette.PlaceholderText, "muted")):
+                      (QtGui.QPalette.PlaceholderText, "muted"), (QtGui.QPalette.Link, "accent")):
         pal.setColor(role, QtGui.QColor(colors[key]))
     app.setPalette(pal)
     app.setStyleSheet(STYLE.format(**colors))
@@ -1110,6 +1147,8 @@ def start():
 def run():
     app, window = start()
     window.show()
+    window.load_art()
+    threading.Thread(target=status.keep_current, daemon=True).start()
     window.update_button.begin()
     window.updates_page.begin()
     return app.exec_()
@@ -1124,8 +1163,9 @@ def self_test(report):
         window.poller.stop()
         helper = subprocess.run([sys.executable, *paths.arguments("--ctrl-c", "0")], stdin=subprocess.DEVNULL)
         result.update(games=sorted(window.games), servers=len(window.servers), data=paths.DATA, helper=helper.returncode,
-                      icon=not app.windowIcon().isNull(), ssl=ssl.OPENSSL_VERSION)
-        ok = result["games"] and result["icon"] and helper.returncode == 1  # there's no process 0 to reach
+                      icon=not app.windowIcon().isNull(), ssl=ssl.OPENSSL_VERSION,
+                      pictures=b"jpg" in QtGui.QImageReader.supportedImageFormats())
+        ok = result["games"] and result["icon"] and result["pictures"] and helper.returncode == 1  # there's no process 0 to reach
     except Exception:
         result["error"], ok = traceback.format_exc(), False
     with open(report, "w", encoding="utf-8") as f:

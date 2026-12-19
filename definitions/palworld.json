@@ -1,6 +1,17 @@
 {
   "id": "palworld",
   "name": "Palworld",
+  "brand": {"app": 1623730, "icon": "f5523077a8f4c923c2e8d8c17794b3319035fa73", "color": "#2f9fe0"},
+  "mods": {
+    "tool": "ue4ss",
+    "folder": "Pal\\Binaries\\Win64",
+    "repo": "Okaetsu/RE-UE4SS",
+    "asset": "UE4SS-Palworld(?!.*[Dd]ev).*\\.zip",
+    "settings": {"bUseUObjectArrayCache": "false", "GuiConsoleEnabled": "0", "GuiConsoleVisible": "0"},
+    "own": ["shared", "BPModLoaderMod", "BPML_GenericFunctions", "CheatManagerEnablerMod", "ConsoleCommandsMod", "ConsoleEnablerMod", "Keybinds", "LineTraceMod", "SplitScreenMod", "ActorDumperMod", "jsbLuaProfilerMod", "EventViewerMod", "KismetDebuggerMod"],
+    "folders": [["Open .pak mods folder", "Pal\\Content\\Paks"]],
+    "note": "UE4SS loads script mods (Lua and Blueprint). Mods that are only .pak files usually don't need it."
+  },
   "size_gb": 6,
   "executable": "Pal\\Binaries\\Win64\\PalServer-Win64-Shipping-Cmd.exe",
   "launcher": "PalServer.exe",
@@ -13,12 +24,6 @@
   "after_install": "It has no password yet, so set one on the Settings tab if you want it. For players outside your network, forward port 8211 (UDP) on your router.",
   "steam_app_id": 2394010,
   "player_api": "palworld",
-  "ue4ss": {
-    "folder": "Pal\\Binaries\\Win64",
-    "repo": "Okaetsu/RE-UE4SS",
-    "asset": "UE4SS-Palworld(?!.*[Dd]ev).*\\.zip",
-    "settings": {"bUseUObjectArrayCache": "false", "GuiConsoleEnabled": "0", "GuiConsoleVisible": "0"}
-  },
   "stop_timeout": 30,
   "service": {
     "name": "Palworld",

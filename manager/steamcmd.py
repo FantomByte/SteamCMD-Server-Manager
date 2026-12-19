@@ -145,8 +145,8 @@ def _read_vdf(text):
     return top
 
 
-def latest_builds(exe, apps):
-    """{app id: {branch: build}}, as Steam has them now. Nothing is installed or changed."""
+def app_info(exe, apps):
+    """{app id: everything Steam tells anyone about it}. Nothing is installed or changed."""
     if not os.path.isfile(exe):
         raise SteamCmdError(f"There's no SteamCMD at {exe}. Install it, or choose where it is, on the SteamCMD page.")
     args = ["+login", "anonymous", "+app_info_update", "1"]
@@ -158,14 +158,25 @@ def latest_builds(exe, apps):
         run(exe, args + ["+quit"], lines.append)
         for part in re.split(r"(?m)^AppID : (?=\d+)", "\n".join(lines))[1:]:
             app, _, rest = part.partition(",")
-            tree = _read_vdf(rest[rest.find("\n"):]).get(app, {})
-            branches = tree.get("depots", {}).get("branches", {}) if isinstance(tree.get("depots", {}), dict) else {}
-            found = {name: b["buildid"] for name, b in branches.items() if isinstance(b, dict) and b.get("buildid")}
-            if found:
-                out[int(app)] = found
+            tree = _read_vdf(rest[rest.find("\n"):]).get(app)
+            if isinstance(tree, dict) and tree:
+                out[int(app)] = tree
         if out:
-            return out
-    raise SteamCmdError("Steam didn't say which builds are the latest. Try again later.")
+            break
+    return out
+
+
+def latest_builds(exe, apps):
+    """{app id: {branch: build}}, as Steam has them now."""
+    out = {}
+    for app, tree in app_info(exe, apps).items():
+        branches = tree.get("depots", {}).get("branches", {}) if isinstance(tree.get("depots", {}), dict) else {}
+        found = {name: b["buildid"] for name, b in branches.items() if isinstance(b, dict) and b.get("buildid")}
+        if found:
+            out[app] = found
+    if not out:
+        raise SteamCmdError("Steam didn't say which builds are the latest. Try again later.")
+    return out
 
 
 def cancel():

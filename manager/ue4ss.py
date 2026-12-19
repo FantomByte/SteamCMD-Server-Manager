@@ -1,4 +1,5 @@
-"""Installs and updates UE4SS, the mod loader for Unreal Engine games, in servers whose definition has a "ue4ss" part.
+"""Installs and updates UE4SS, the mod loader for Unreal Engine games, where a definition's
+"mods" part names it.
 
 Everything that was there is copied to the server's backups first. Your own mods, which ones are on, and your settings
 are carried over. Old custom signatures aren't, because they're what stops UE4SS after a game update."""
@@ -12,7 +13,7 @@ import shutil
 import urllib.error
 import zipfile
 
-from . import settings, updates
+from . import updates
 from .configs import atomic_write
 
 NAME, LOADER, OFF = "ue4ss", "dwmapi.dll", "dwmapi.dll.off"
@@ -27,12 +28,8 @@ class Ue4ssError(Exception):
     pass
 
 
-def supported(server):
-    return bool(server.d.get("ue4ss"))
-
-
 def place(server):
-    return os.path.join(server.dir, server.d["ue4ss"]["folder"])
+    return os.path.join(server.dir, server.d["mods"]["folder"])
 
 
 def home(server):
@@ -72,7 +69,7 @@ def _hash(path):
 
 
 def latest(server):
-    spec = server.d["ue4ss"]
+    spec = server.d["mods"]
     try:
         with updates._open(f"https://api.github.com/repos/{spec['repo']}/releases/latest") as r:
             data = json.loads(r.read(2 ** 21))
@@ -84,7 +81,7 @@ def latest(server):
     digest = re.fullmatch(r"sha256:([0-9a-f]{64})", asset.get("digest") or "")
     url = asset.get("browser_download_url") or ""
     if not digest or not url.startswith(f"https://github.com/{spec['repo']}/releases/download/"):
-        raise Ue4ssError("The latest UE4SS release has no download this app can check.")
+        raise Ue4ssError("The latest release has no download this app can check.")
     return updates.Release(data["tag_name"], data.get("body") or "", url, digest.group(1), asset.get("size") or 0)
 
 
@@ -223,7 +220,7 @@ def install(server, release, report):
         report("Unpacking…")
         _unpack(data, fresh)
         inside = os.path.join(fresh, NAME)
-        _carry_over(old, inside, server.d["ue4ss"], same_layout)
+        _carry_over(old, inside, server.d["mods"], same_layout)
         mark = {"version": release.version, "dll": _hash(os.path.join(inside, "UE4SS.dll"))}
         atomic_write(os.path.join(inside, MARK), json.dumps(mark).encode())
         present = [n for n in [NAME, LOADER, OFF, *(OLD_FILES if old == base else [])] if os.path.exists(os.path.join(base, n))]
@@ -262,21 +259,3 @@ def turn(server, on):
     here, there = (os.path.join(place(server), n) for n in ((OFF, LOADER) if on else (LOADER, OFF)))
     if os.path.isfile(here):
         os.replace(here, there)
-
-
-# ---- along with the game ----
-def automatic(server):
-    return server.id in (settings.get("ue4ss_auto") or [])
-
-
-def set_automatic(server, on):
-    chosen = [i for i in settings.get("ue4ss_auto") or [] if i != server.id]
-    settings.put("ue4ss_auto", chosen + ([server.id] if on else []))
-
-
-def due(server):
-    """The release to install, if this server's UE4SS should be kept up to date and isn't."""
-    if not supported(server) or not automatic(server) or not home(server):
-        return None
-    release = latest(server)
-    return release if state(server)["version"] != release.version else None

@@ -1,6 +1,23 @@
 {
   "id": "starrupture",
   "name": "StarRupture",
+  "brand": {"app": 1631270, "icon": "470e6b7296035ca798311e38232d938736674aba", "color": "#e2572b"},
+  "mods": {
+    "tool": "package",
+    "name": "StarRupture ModLoader",
+    "source": "github",
+    "repo": "StarRupture-ModLoader/StarRupture-ModLoader",
+    "asset": "StarRupture-ModLoader-Server-v[\\d.]+\\.zip",
+    "folder": "StarRupture\\Binaries\\Win64",
+    "root": "dwmapi.dll",
+    "check": "StarRupture\\Binaries\\Win64\\dwmapi.dll",
+    "switch": "StarRupture\\Binaries\\Win64\\dwmapi.dll",
+    "keep": ["*.ini"],
+    "list": "StarRupture\\Binaries\\Win64\\ModLoader\\Plugins",
+    "own": ["config"],
+    "note": "Put server plugins in the mods folder and start the server once. Then set Enabled=1 in the plugin's file in the config folder there. Many plugins update themselves after that.",
+    "warning": "Windows Defender sometimes flags this loader, which its maker says is a mistake. The app doesn't change Defender's settings."
+  },
   "size_gb": 19,
   "executable": "StarRupture\\Binaries\\Win64\\StarRuptureServerEOS-Win64-Shipping.exe",
   "start_script": "StartServer.bat",

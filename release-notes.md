@@ -1,19 +1,36 @@
-**Game updates that failed with `state is 0x6` now work.** This could happen to a server that hadn't been updated for a long
-time. The app now has SteamCMD compare the server's files instead, so you don't have to delete anything.
+**Mods**
 
-**UE4SS for Palworld**
+Each server has a new **Mods** tab, which replaces the UE4SS tab. It lists the server's mods, and installs, updates or turns off
+the tool that loads them:
 
-Palworld has a new **UE4SS** tab for the [mod loader](https://github.com/Okaetsu/RE-UE4SS):
+- Palworld and Windrose: UE4SS
+- StarRupture: StarRupture ModLoader
+- Valheim and V Rising: BepInEx
+- Satisfactory: Satisfactory Mod Loader
+- Terraria: TShock, which needs the .NET Runtime it was made for. The app says which one if it's missing
 
-- Install or update it with one click. The download is checked before it's used
-- Your mods, which ones are on, and your settings are kept, and what was there is backed up first
-- Turn it off if a mod stops the server from starting
-- It can be updated along with the game, also on the schedule. This is off until you tick it
+7 Days to Die, Core Keeper and Space Engineers need no tool. For Valheim, V Rising and Satisfactory, you can also add mods by
+the address of their Thunderstore or ficsit.app page, and update them. Everything is backed up first, and updates can run along
+with the game's.
 
-A new version of UE4SS or Palworld can break mods until their makers update them. The app names the mods most likely to be
-affected before you update.
+The tools were checked for installing correctly, but only Terraria's and Palworld's were tried with a running server. Back up a
+server before its first start with mods.
 
-**To update from 1.2.0,** click the button at the bottom left of the app. If it doesn't find this version, download
+**Uptime Kuma**
+
+A new page gives each server an address for Uptime Kuma to watch. It's off until you turn it on, and is made to keep working
+while the app is closed.
+
+**Any dedicated server on Steam**
+
+On **Add a server**, choose **Another game (Steam App ID)…** to install one the app doesn't know. It can be started, stopped,
+updated and run as a service, but has no settings page or player list.
+
+**Each game's own look**
+
+Servers show their game's icon, picture and colour. The pictures come from Steam.
+
+**To update from 1.3.0,** click the button at the bottom left of the app. If it doesn't find this version, download
 `SteamCMD-Server-Manager.exe` below and replace your copy. Your servers and settings are kept.
 
 The app isn't code-signed, so Windows may warn about it the first time. To open it anyway, click **More info**, then

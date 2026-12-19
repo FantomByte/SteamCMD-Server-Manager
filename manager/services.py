@@ -227,6 +227,8 @@ def _schedule(op):
         with os.fdopen(fd, "w", encoding="utf-16") as f:
             f.write(op["xml"])
         _run(["schtasks", "/create", "/tn", op["name"], "/xml", path, "/f"])
+        if op.get("run"):
+            _run(["schtasks", "/run", "/tn", op["name"]])
     finally:
         os.remove(path)
 
@@ -238,6 +240,17 @@ def _unschedule(name):
     except ServiceError:
         return
     _run(["schtasks", "/delete", "/tn", name, "/f"])
+
+
+def _firewall(op):
+    """Lets others reach one port, or stops that again."""
+    try:
+        _run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={op['name']}"])
+    except ServiceError:
+        pass  # there wasn't one
+    if op["port"]:
+        _run(["netsh", "advfirewall", "firewall", "add", "rule", f"name={op['name']}", "dir=in", "action=allow",
+              "protocol=TCP", f"localport={int(op['port'])}", f"remoteip={op['from']}"])
 
 
 def perform(ops):
@@ -260,6 +273,8 @@ def perform(ops):
             _install(op)
         elif kind == "schedule":
             _schedule(op)
+        elif kind == "firewall":
+            _firewall(op)
         elif kind == "unschedule":
             _unschedule(name)
         elif kind == "remove":

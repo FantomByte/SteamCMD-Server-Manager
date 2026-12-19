@@ -12,7 +12,7 @@ from unittest import mock
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BASE)
-from manager import auto_update, servers, settings, ue4ss, updates  # noqa: E402
+from manager import auto_update, mods, servers, settings, ue4ss, updates  # noqa: E402
 
 MODS = "BPModLoaderMod : 1\r\nConsoleEnablerMod : 1\r\n\r\n; Built-in keybinds, do not move up!\r\nKeybinds : 1\r\n"
 FILES = {"dwmapi.dll": "loader2", "ue4ss/UE4SS.dll": "dll2", "ue4ss/Mods/mods.txt": MODS,
@@ -169,15 +169,15 @@ class Ue4ss(unittest.TestCase):
     def test_due_only_when_asked_for(self):
         release = updates.Release("v3", "", "", "", 0)
         with mock.patch.object(ue4ss, "latest", return_value=release):
-            self.assertIsNone(ue4ss.due(self.server))
-            ue4ss.set_automatic(self.server, True)
-            self.assertIsNone(ue4ss.due(self.server))  # not installed
+            self.assertIsNone(mods.due(self.server))
+            mods.set_automatic(self.server, True)
+            self.assertIsNone(mods.due(self.server))  # not installed
             self.install()
-            self.assertEqual(ue4ss.due(self.server), release)
+            self.assertEqual(mods.due(self.server)["tool"], release)
             self.install(version="v3")
-            self.assertIsNone(ue4ss.due(self.server))
-            ue4ss.set_automatic(self.server, False)
-            self.assertFalse(ue4ss.automatic(self.server))
+            self.assertIsNone(mods.due(self.server))
+            mods.set_automatic(self.server, False)
+            self.assertFalse(mods.automatic(self.server))
 
     def test_the_schedule_updates_it_even_if_the_game_is_current(self):
         release = updates.Release("v3", "", "", "", 0)
@@ -185,12 +185,12 @@ class Ue4ss(unittest.TestCase):
         self.server.installed_build = lambda: {"build": "5", "branch": "public"}
         with mock.patch.object(auto_update, "load_servers", return_value=([self.server], [])), \
                 mock.patch.object(auto_update, "latest", return_value={"palworld": "5"}), \
-                mock.patch.object(ue4ss, "due", return_value=release), \
+                mock.patch.object(mods, "due", return_value={"tool": release, "mods": {}}), \
                 mock.patch.object(ue4ss, "install") as install, mock.patch.object(self.server, "update") as update:
             self.assertEqual(auto_update.run_scheduled(), 0)
         install.assert_called_once()
         update.assert_not_called()
-        self.assertIn("UE4SS updated to v3", auto_update.history()[-1])
+        self.assertIn("mods updated to UE4SS v3", auto_update.history()[-1])
 
 
 if __name__ == "__main__":

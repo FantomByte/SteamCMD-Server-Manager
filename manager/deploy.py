@@ -12,7 +12,7 @@ import zipfile
 
 import psutil
 
-from . import configs, services, steamcmd
+from . import configs, other, services, steamcmd
 from .servers import ServerError, make_server
 
 SKIP = {"windows", "$recycle.bin", "system volume information", "programdata", "appdata", "node_modules", "recovery",
@@ -198,16 +198,27 @@ def install(game, entry, branch, report):
         report("Downloading with SteamCMD. Big games can take a long time.")
         for _ in range(2):
             make_server(game, entry).update(steamcmd.find(), True, report, branch, progress)
-            if os.path.isfile(os.path.join(entry["install_dir"], game["executable"])):
+            if game.get("custom") or os.path.isfile(os.path.join(entry["install_dir"], game["executable"])):
                 break  # SteamCMD skips checking the files if it was finishing an interrupted update
     else:
         _download_terraria(folder, report)
+    if game.get("custom"):
+        return choose_program(game["custom"], entry)
     if not os.path.isfile(os.path.join(folder, game["executable"])):
         raise ServerError(f"The download finished, but {game['executable']} isn't in {folder}.")
     report("Setting it up…")
     entry = set_up(game, entry)
     report(f"{entry['name']} is installed. {game.get('after_install', '')}".strip())
     return entry
+
+
+def choose_program(custom, entry):
+    """Fills in the likeliest server program of a game the app doesn't know. Returns the finished entry."""
+    found = other.programs(entry["install_dir"], custom.get("program", ""))
+    if not found:
+        raise ServerError(f"There's no Windows program in {entry['install_dir']}, so it can't be run from here.")
+    console = other.is_console(os.path.join(entry["install_dir"], found[0]))
+    return {**entry, "custom": {**custom, "program": found[0], "stop_method": "ctrl_c" if console else "window"}}
 
 
 def set_up(game, entry, values=True):

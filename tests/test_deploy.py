@@ -247,7 +247,7 @@ class Install(Case):
     def test_fresh_steamcmd_gets_a_second_try(self):
         self.install("valheim", ["ERROR! Failed to install app '{}' (Missing configuration)", "Success! App '{}' x"])
         self.assertEqual(self.calls, 2)
-        with self.assertRaisesRegex(servers.ServerError, "didn't report success"):
+        with self.assertRaisesRegex(servers.ServerError, "own the game"):
             self.install("valheim", "ERROR! No subscription")
         self.assertEqual(self.calls, 1)
 

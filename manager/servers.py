@@ -12,7 +12,7 @@ import time
 
 import psutil
 
-from . import paths, services, settings, steamcmd
+from . import other, paths, services, settings, steamcmd
 from .configs import ConfigError, ConfigFile, get_path
 from .palworld_api import PalworldApi
 from .satisfactory_api import SatisfactoryApi
@@ -167,7 +167,7 @@ class Server:
         d = self.d = resolve(definition)
         self.game = d.get("game", d["id"])
         self.id, self.name, self.dir = d["id"], d["name"], os.path.normpath(d["install_dir"])
-        self.exe = os.path.join(self.dir, d["executable"])
+        self.usual_exe = os.path.join(self.dir, d["executable"])
         self.backups = os.path.join(BASE, "backups", self.id)
         self.configs = [ConfigFile(c, self.dir, self.backups) for c in d.get("configs", [])]
         self.log = LogFollower(d["log"], self.dir) if d.get("log") else None
@@ -183,6 +183,18 @@ class Server:
                     if d.get("api") == "satisfactory" else None)
         self.player_api = PalworldApi(self.configs[0]) if d.get("player_api") == "palworld" else None
 
+    @property
+    def exe(self):
+        """The server's program. A mod tool can come with one of its own to run instead."""
+        own = self.d.get("mods", {}).get("program")
+        own = own and os.path.join(self.dir, own)
+        return own if own and os.path.isfile(own) else self.usual_exe
+
+    @property
+    def modded(self):
+        """Whether a mod tool's own program runs instead of the game's."""
+        return self.exe != self.usual_exe
+
     def config(self, config_id):
         return next(c for c in self.configs if c.id == config_id)
 
@@ -192,12 +204,13 @@ class Server:
         if proc is not None and proc.is_running():
             return proc
         self._proc = None
-        want, name = os.path.normcase(self.exe), os.path.basename(self.exe).lower()
+        want = {os.path.normcase(p) for p in (self.exe, self.usual_exe)}
+        names = {os.path.basename(p) for p in want}
         for p in psutil.process_iter(["name"]):
-            if (p.info["name"] or "").lower() != name:
+            if (p.info["name"] or "").lower() not in names:
                 continue
             try:
-                if os.path.normcase(p.exe()) == want:
+                if os.path.normcase(p.exe()) in want:
                     self._proc = p
                     p.cpu_percent()
                     return p
@@ -238,6 +251,8 @@ class Server:
                 pass
         elif snap["service"] and snap["service"]["status"] not in ("stopped", "running"):
             snap["state"] = snap["service"]["status"].replace("_", " ").capitalize()
+        if self.d.get("custom"):
+            snap["players_unknown"] = "The app can't see who plays on this kind of server."
         if self.d.get("count_players"):
             listening, snap["online"] = self._connections() if p else (True, 0)
             if p and not listening:
@@ -289,6 +304,13 @@ class Server:
     def arguments(self):
         return [a.replace("{install_dir}", self.dir) for a in self.d.get("arguments", [])]
 
+    @property
+    def command_line(self):
+        """The arguments as one line. Ones people typed stay exactly as they are, because some games read quotes their own
+        way."""
+        typed = self.d.get("command_line")
+        return typed if typed is not None else subprocess.list2cmdline(self.arguments)
+
     def missing_script(self):
         """Says what to do if the start script is gone, for example after a clean install of the game."""
         if self.script and not os.path.isfile(self.script):
@@ -306,6 +328,8 @@ class Server:
         needed = self.d.get("needs_config") and self.config(self.d["needs_config"])
         if needed and not all(os.path.isfile(p) for p in needed.files()):
             raise ServerError(f"{self.name} isn't set up yet. Check the {needed.title} tab and click Save, then start it.")
+        if self.modded and other.missing_dotnet(self.exe):
+            raise ServerError(other.missing_dotnet(self.exe))
         found = services.list_services()
         service = self.find_service(found)
         if service:
@@ -317,18 +341,18 @@ class Server:
         elif services.is_admin() and self.d.get("start_script"):
             # Going through Explorer keeps the game server itself from running as administrator.
             subprocess.Popen(["explorer.exe", os.path.join(self.dir, self.d["start_script"])])
-        elif self.script:
+        elif self.script and not self.modded:
             subprocess.Popen(["cmd.exe", "/c", self.script], cwd=self.dir,
                              creationflags=subprocess.CREATE_NEW_CONSOLE)
         elif self.console:
             # It reads commands from its console, so it needs a real one.
-            subprocess.Popen([os.path.join(self.dir, self.exe)] + self.arguments, cwd=self.dir,
+            subprocess.Popen(f'"{self.exe}" {self.command_line}', cwd=self.dir,
                              creationflags=subprocess.CREATE_NEW_CONSOLE)
         else:
             # A child inherits "ignore Ctrl+C", which would break the clean shutdown later.
             ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)
             program = os.path.join(self.dir, self.d.get("launcher") or self.exe)
-            subprocess.Popen([program] + self.arguments, cwd=self.dir,
+            subprocess.Popen(f'"{program}" {self.command_line}', cwd=self.dir,
                              creationflags=ABOVE_NORMAL, stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         end = time.time() + 20
@@ -470,6 +494,9 @@ class Server:
                 else:
                     os.replace(aside, record)
         if not self._succeeded(lines):
+            if any("No subscription" in line for line in lines):
+                raise ServerError("Steam only gives this to accounts that own the game. The app downloads without signing in, "
+                                  "so it can't install it.")
             said = next((line.strip() for line in reversed(lines) if line.strip().upper().startswith("ERROR")), "")
             raise ServerError(f"SteamCMD didn't report success. {said or 'Its output has the details.'}")
 
@@ -520,6 +547,15 @@ def load_games():
     return games, errors
 
 
+def game_for(games, entry):
+    """The definition a server goes by: one of the app's own, or one made for another Steam game."""
+    if entry.get("custom"):
+        return other.definition(entry["custom"])
+    if entry["game"] not in games:
+        raise ServerError(f"there's no definition for \"{entry['game']}\"")
+    return games[entry["game"]]
+
+
 def make_server(game, entry):
     """A server from its game's definition and this PC's details about it (an entry in settings.json)."""
     d = {**game, "game": game["id"], "id": entry["id"], "name": entry.get("name") or game["name"],
@@ -541,9 +577,7 @@ def load_servers(games):
         return [], [str(e)]
     for e in entries:
         try:
-            if e["game"] not in games:
-                raise ServerError(f"there's no definition for \"{e['game']}\"")
-            servers.append(make_server(games[e["game"]], e))
+            servers.append(make_server(game_for(games, e), e))
         except Exception as x:
             errors.append(f"{e.get('name') or e.get('id') or 'A server'}: {x if isinstance(x, ServerError) else repr(x)}")
     return servers, errors

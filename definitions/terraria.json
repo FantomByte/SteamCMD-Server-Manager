@@ -1,6 +1,24 @@
 {
   "id": "terraria",
   "name": "Terraria",
+  "brand": {"app": 105600, "icon": "858961e95fbf869f136e1770d586e0caefd4cfac", "color": "#4aa54a"},
+  "mods": {
+    "tool": "package",
+    "name": "TShock",
+    "source": "github",
+    "repo": "Pryaxis/TShock",
+    "asset": "TShock-[\\d.]+-for-Terraria-[\\d.]+-win-x64-Release\\.zip",
+    "folder": "TShock",
+    "root": "TShock.Server.exe",
+    "check": "TShock\\TShock.Server.exe",
+    "switch": "TShock\\TShock.Server.exe",
+    "program": "TShock\\TShock.Server.exe",
+    "keep": ["tshock\\*"],
+    "list": "TShock\\ServerPlugins",
+    "own": ["TShockAPI.dll"],
+    "note": "TShock adds plugins, permissions and admin commands, and players keep their normal game. While it's on, the app runs TShock's own server with your world and settings, and doesn't use your start script. To become its admin, join and type /setup with the number in setup-code.txt in the TShock folder.",
+    "warning": "TShock is made for one version of Terraria and can be behind the game, so back up your world before you turn it on. The app doesn't cover tModLoader, which is a separate game and server."
+  },
   "size_gb": 0.2,
   "from_script": {"config_file": {"option": "-config", "default": "serverconfig.txt", "absent": "serverconfig.txt"}},
   "setup": {

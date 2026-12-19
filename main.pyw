@@ -14,6 +14,10 @@ if __name__ == "__main__":
         from manager import auto_update, paths
         paths.leave_children_alone()
         sys.exit(auto_update.run_scheduled())
+    elif sys.argv[1:2] == ["--status-server"]:
+        from manager import paths, status
+        paths.leave_children_alone()
+        sys.exit(status.serve())
     elif sys.argv[1:2] == ["--self-test"]:
         from manager.ui import self_test
         sys.exit(self_test(sys.argv[2]))

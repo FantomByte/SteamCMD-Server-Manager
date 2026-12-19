@@ -1,6 +1,18 @@
 {
   "id": "windrose",
   "name": "Windrose",
+  "brand": {"app": 3041230, "icon": "f8ae552a1c3eb4a6d3015867a6a4a64c02b9cd8d", "color": "#2b9c98"},
+  "mods": {
+    "tool": "ue4ss",
+    "folder": "R5\\Binaries\\Win64",
+    "repo": "UE4SS-RE/RE-UE4SS",
+    "asset": "UE4SS_v[\\d.]+\\.zip",
+    "settings": {"bUseUObjectArrayCache": "false", "GuiConsoleEnabled": "0", "GuiConsoleVisible": "0"},
+    "own": ["shared", "BPModLoaderMod", "BPML_GenericFunctions", "CheatManagerEnablerMod", "ConsoleCommandsMod", "ConsoleEnablerMod", "Keybinds", "LineTraceMod", "SplitScreenMod", "ActorDumperMod", "jsbLuaProfilerMod", "EventViewerMod", "KismetDebuggerMod"],
+    "folders": [["Open .pak mods folder", "R5\\Content\\Paks\\~mods"]],
+    "note": "Most Windrose mods are .pak files, which need no tool: put them in the .pak mods folder. Only script mods need UE4SS.",
+    "warning": "Some people report that Windrose servers crash with UE4SS. If yours does, turn it off here."
+  },
   "size_gb": 3,
   "executable": "R5\\Binaries\\Win64\\WindroseServer-Win64-Shipping.exe",
   "arguments": ["-log"],

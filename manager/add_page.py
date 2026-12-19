@@ -2,11 +2,12 @@
 import glob
 import os
 
-from PyQt5 import QtCore, QtWidgets as W
+from PyQt5 import QtCore, QtGui, QtWidgets as W
 
-from . import configs, deploy, services, settings, steamcmd
+from . import configs, deploy, other, services, settings, steamcmd
 from .servers import ServerError
 
+OTHER = "other"
 NEW, NONE = object(), ""  # choices for the start script besides a file name
 UNCHANGED = "Adding a server doesn't change its files, unless you have the app create a start script for it."
 
@@ -26,6 +27,9 @@ class ServerDialog(W.QDialog):
         form.addRow("Name in this app", self.name)
         self.folder = W.QLineEdit(entry["install_dir"], readOnly=True)
         form.addRow("Server folder", self._with_button(self.folder, "Change…", self.change_folder))
+        self.program = None
+        if game.get("custom"):
+            self._other_rows(form, game["custom"])
         self.script = None
         if "edit_script" in game:
             self.script = W.QComboBox()
@@ -48,6 +52,45 @@ class ServerDialog(W.QDialog):
         buttons.accepted.connect(self.check)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
+
+    def _other_rows(self, form, custom):
+        """What the app can't know about a game it has no definition for."""
+        self.program = W.QComboBox(editable=True)
+        self.program.addItems(other.programs(self.folder.text(), custom.get("program", "")))
+        self.program.setCurrentText(custom.get("program") or self.program.itemText(0))
+        self.arguments = W.QLineEdit(custom.get("arguments", ""), placeholderText="Often needed. The game's server guide lists them")
+        self.closing = W.QComboBox()
+        for key, label in (("ctrl_c", "Press Ctrl+C in its console"), ("window", "Close its window")):
+            self.closing.addItem(label, key)
+        self.closing.setCurrentIndex(max(0, self.closing.findData(custom.get("stop_method"))))
+        self.log = W.QLineEdit(custom.get("log", ""), placeholderText="Optional. Adds a Log tab")
+        form.addRow("Server program", self._with_button(self.program, "Browse…", self.browse_program))
+        form.addRow("Options", self.arguments)
+        form.addRow("To stop it", self.closing)
+        form.addRow("Log file", self._with_button(self.log, "Browse…", self.browse_log))
+        form.addRow("", W.QLabel("Choose the program that keeps running while the server is up, not one that only starts it. "
+                                 "The options aren't used with a start script.", objectName="muted", wordWrap=True))
+
+    def browse_inside(self, title, kinds):
+        """A file in the server's folder, relative to it."""
+        path, _ = W.QFileDialog.getOpenFileName(self, title, self.folder.text(), kinds)
+        path, folder = os.path.normpath(path) if path else "", self.folder.text()
+        if path and not os.path.normcase(path).startswith(os.path.normcase(folder) + os.sep):
+            W.QMessageBox.warning(self, "Somewhere else", f"Choose a file inside {folder}.")
+            return ""
+        return path and os.path.relpath(path, folder)
+
+    def browse_program(self):
+        path = self.browse_inside("Choose the server's program", "Programs (*.exe)")
+        if path:
+            self.program.setCurrentText(path)
+            console = other.is_console(os.path.join(self.folder.text(), path))
+            self.closing.setCurrentIndex(self.closing.findData("ctrl_c" if console else "window"))
+
+    def browse_log(self):
+        path = self.browse_inside("Choose the log file", "Logs (*.log *.txt);;All files (*)")
+        if path:
+            self.log.setText(path)
 
     @staticmethod
     def _with_button(widget, text, clicked):
@@ -90,10 +133,15 @@ class ServerDialog(W.QDialog):
         path = W.QFileDialog.getExistingDirectory(self, "Choose the server's folder", self.folder.text())
         if not path:
             return
-        game, folder = deploy.look_around(path, {self.game["id"]: self.game})
+        if self.game.get("custom"):
+            game, folder = self.game, os.path.normpath(path)
+            if not os.path.isfile(os.path.join(folder, self.program.currentText())):
+                game = None
+        else:
+            game, folder = deploy.look_around(path, {self.game["id"]: self.game})
         if not game:
             return W.QMessageBox.warning(self, "Not found", f"There's no {self.game['name']} server in that folder. "
-                                         f"It should contain {self.game['executable']}.")
+                                         f"It should contain {self.program.currentText() if self.program else self.game['executable']}.")
         self.folder.setText(folder)
         if self.script:
             now = self.script.currentData()
@@ -115,6 +163,13 @@ class ServerDialog(W.QDialog):
             return W.QMessageBox.warning(self, "Choose another name", f"There's already a server called {e['name']}.")
         if self.data and self.data.text().strip() not in ("", self.game["data_dir"]["default"]):
             e["data_dir"] = os.path.normpath(self.data.text().strip())
+        if self.program:
+            program = os.path.normpath(self.program.currentText().strip() or "?")
+            if os.path.isabs(program) or program.startswith("..") or not os.path.isfile(os.path.join(e["install_dir"], program)):
+                return W.QMessageBox.warning(self, "Check the program", "Choose the server's program. It has to be in the "
+                                             "server's folder.")
+            e["custom"] = {**self.game["custom"], "program": program, "arguments": self.arguments.text().strip(),
+                           "stop_method": self.closing.currentData(), "log": self.log.text().strip()}
         choice = self.script.currentData() if self.script else NONE
         if choice is NEW:
             try:
@@ -138,8 +193,8 @@ class AddPage(W.QWidget):
         layout.setContentsMargins(26, 22, 26, 18)
         layout.addWidget(W.QLabel("Add a server", objectName="title"))
         names = sorted(g["name"] for g in window.games.values())
-        layout.addWidget(W.QLabel("Works with " + ", ".join(names[:-1]) + " and " + names[-1] + "." if len(names) > 1
-                                  else "".join(names), objectName="muted", wordWrap=True))
+        layout.addWidget(W.QLabel("Works with " + ", ".join(names[:-1]) + " and " + names[-1] + ". Other "
+                                  "Steam servers can be added by their App ID." if len(names) > 1 else "".join(names), objectName="muted", wordWrap=True))
 
         have = W.QGroupBox("A server you already have")
         col = W.QVBoxLayout(have)
@@ -172,7 +227,22 @@ class AddPage(W.QWidget):
         for g in sorted(window.games.values(), key=lambda g: g["name"].lower()):
             if g.get("steam_app_id") or g.get("setup"):
                 self.game.addItem(g["name"], g["id"])
+        self.game.addItem("Another game (Steam App ID)…", OTHER)
         self.game.setMaximumWidth(320)
+        self.app, self.looked = W.QLineEdit(placeholderText="For example 258550"), None
+        self.app.setMaximumWidth(180)
+        self.app.setValidator(QtGui.QIntValidator(1, 2147483647, self))
+        self.app.textEdited.connect(lambda _: self.forget_app())
+        self.app.returnPressed.connect(self.look_up)
+        self.app_b = W.QPushButton("Look up", clicked=self.look_up)
+        self.app_row = W.QWidget()
+        row = W.QHBoxLayout(self.app_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.app)
+        row.addWidget(self.app_b)
+        row.addWidget(W.QLabel("Use the dedicated server's ID, not the game's. <a href='https://steamdb.info/search/?a=app&q="
+                               "dedicated%20server'>Find it on SteamDB</a>", objectName="muted", openExternalLinks=True))
+        row.addStretch(1)
         self.name = W.QLineEdit()
         self.branch = W.QComboBox()
         self.branch.setMaximumWidth(320)
@@ -192,6 +262,8 @@ class AddPage(W.QWidget):
         buttons.addWidget(self.cancel_b)
         buttons.addStretch(1)
         form.addRow("Game", self.game)
+        form.addRow("App ID", self.app_row)
+        self.app_label = form.labelForField(self.app_row)
         form.addRow("Name", self.name)
         form.addRow("Version", self.branch)
         self.branch_label = form.labelForField(self.branch)
@@ -242,13 +314,74 @@ class AddPage(W.QWidget):
             return
         game, folder = deploy.look_around(path, self.win.games)
         if not game:
-            return W.QMessageBox.warning(
-                self, "No server found", "There's no server in that folder that this app knows. Choose the folder the "
-                "server was installed to, not the one with your own game.\n\nSupported: "
-                + ", ".join(sorted(g["name"] for g in self.win.games.values())) + ".")
+            return self.pick_other(os.path.normpath(path))
         if os.path.normcase(folder) in map(os.path.normcase, self.known()):
             return W.QMessageBox.information(self, "Already added", f"{folder} is already in the app.")
         self.add(game, folder)
+
+    def pick_other(self, folder):
+        """Adds a server the app has no definition for, if Steam knows what it is."""
+        if os.path.normcase(folder) in map(os.path.normcase, self.known()):
+            return W.QMessageBox.information(self, "Already added", f"{folder} is already in the app.")
+        if not other.programs(folder):
+            return W.QMessageBox.warning(self, "No server found", "There's no server in that folder. Choose the folder the "
+                                         "server was installed to, not the one with your own game.")
+        apps = other.apps_in(folder)
+        app, ok = (apps[0], True) if len(apps) == 1 else W.QInputDialog.getInt(
+            self, "Which game is it?", "The app doesn't know this server. You can still add it with the Steam App ID of its "
+            "dedicated server:", apps[0] if apps else 1, 1)
+        if not ok:
+            return
+
+        def done(info):
+            if info["app_id"] in self.built_in():
+                return W.QMessageBox.warning(self, "Not complete", f"This is {info['name']}, but files are missing from that "
+                                             "folder. Update it with SteamCMD first.")
+            try:
+                game = other.definition(deploy.choose_program(info, {"install_dir": folder})["custom"])
+            except ServerError as e:
+                return W.QMessageBox.warning(self, "Can't add it", str(e))
+            self.add(game, folder)
+        self.ask_steam(app, done)
+
+    def built_in(self):
+        return {g["steam_app_id"]: g for g in self.win.games.values() if g.get("steam_app_id")}
+
+    def ask_steam(self, app, done):
+        found = []
+        self.win.run_job(f"Looking up app {app}", lambda _: found.append(other.lookup(steamcmd.find(), app)),
+                         done=lambda: done(found[0]))
+
+    def look_up(self):
+        if not self.app.text() or self.win.job or self.win.download:
+            return
+        mine = self.built_in().get(int(self.app.text()))
+        if mine:  # the app knows this one better
+            return self.game.setCurrentIndex(self.game.findData(mine["id"]))
+        if not self.has_steamcmd():
+            return
+
+        def done(info):
+            if info["type"] == "game" and "server" not in info["name"].lower() and not self.win.ask(
+                    f"Is {info['name']} a server?", "This looks like the game itself, not its dedicated server. Those "
+                    "usually have an App ID of their own.", "Use it anyway"):
+                return
+            self.looked = info
+            self.game_changed()
+        self.ask_steam(int(self.app.text()), done)
+
+    def forget_app(self):
+        if self.looked:
+            self.looked = None
+            self.game_changed()
+
+    def has_steamcmd(self):
+        if os.path.isfile(steamcmd.find()):
+            return True
+        if self.win.ask("SteamCMD isn't installed", "It's Valve's tool for downloading game servers, and the app needs it "
+                        "first. You can install it on the SteamCMD page.", "Go to the SteamCMD page"):
+            self.win.show_page(self.win.steamcmd_page)
+        return False
 
     def add(self, game, folder):
         entry = {"id": settings.new_id(game["id"]), "name": self.free_name(game["name"]), "install_dir": folder}
@@ -268,12 +401,19 @@ class AddPage(W.QWidget):
         return max(parents, key=parents.count) if parents else ""
 
     def current_game(self):
+        if self.game.currentData() == OTHER:
+            return self.looked and other.definition(self.looked)
         return self.win.games.get(self.game.currentData())
 
     def game_changed(self):
-        game = self.current_game()
+        game, choosing = self.current_game(), self.game.currentData() == OTHER
+        self.app_row.setVisible(choosing)
+        self.app_label.setVisible(choosing)
         if not game:
-            return
+            self.branch.hide()
+            self.branch_label.hide()
+            self.name.clear()
+            return self.preview()
         self.branch.clear()
         for key, label in game.get("branches", []):
             self.branch.addItem(label, key)
@@ -289,6 +429,8 @@ class AddPage(W.QWidget):
 
     def target(self):
         name = self.name.text().strip()
+        if not self.current_game():
+            raise ServerError("Enter the App ID of the dedicated server and click Look up.")
         if not name:
             raise ServerError("Enter a name.")
         if any(s.name.lower() == name.lower() for s in self.win.servers):
@@ -317,10 +459,7 @@ class AddPage(W.QWidget):
         except (ServerError, OSError) as e:
             return W.QMessageBox.warning(self, "Can't install there", str(e))
         game = self.current_game()
-        if game.get("steam_app_id") and not os.path.isfile(steamcmd.find()):
-            if self.win.ask("SteamCMD isn't installed", "It's Valve's tool for downloading game servers, and the app "
-                            "needs it first. You can install it on the SteamCMD page.", "Go to the SteamCMD page"):
-                self.win.show_page(self.win.steamcmd_page)
+        if game.get("steam_app_id") and not self.has_steamcmd():
             return
         branch = self.branch.currentData() if self.branch.count() else None
         entry = {"id": settings.new_id(game["id"]), "game": game["id"], "name": self.name.text().strip(),
@@ -345,9 +484,19 @@ class AddPage(W.QWidget):
             entry["id"] = settings.new_id(entry["game"])
         if self.win.put_server(entry, show=False):
             self.game_changed()
+            if entry.get("custom"):
+                return self.finish_other(entry)
             if self.win.ask(f"{entry['name']} is installed", self.win.games[entry["game"]].get("after_install", ""),
                             "Show it"):
                 self.win.show_page(self.win.pages[entry["id"]])
+
+    def finish_other(self, entry):
+        """It's in the app with the likeliest program already. Only the person knows which options it needs."""
+        W.QMessageBox.information(self, f"{entry['name']} is installed", "Check the program, and enter the options from the "
+                                  "game's server guide, such as its port and name.")
+        page = self.win.pages[entry["id"]]
+        self.win.show_page(page)
+        self.win.edit_server(page.server)
 
     def show_line(self, text):
         if text.startswith("\r"):
@@ -364,8 +513,9 @@ class AddPage(W.QWidget):
         for b in (self.find_b, self.pick_b):
             b.setEnabled(not busy)
         self.add_b.setEnabled(not busy and bool(self.results.selectedItems()))
-        for w in (self.game, self.name, self.branch, self.place, self.browse_b):
+        for w in (self.game, self.app, self.name, self.branch, self.place, self.browse_b):
             w.setEnabled(not loading)
+        self.app_b.setEnabled(not loading and not busy)
         self.install_b.setEnabled(not loading and self.ok)
         self.progress.setVisible(loading)
         self.cancel_b.setVisible(loading and bool((self.current_game() or {}).get("steam_app_id")))

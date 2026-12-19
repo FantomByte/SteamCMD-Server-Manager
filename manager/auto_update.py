@@ -10,7 +10,7 @@ import sys
 import time
 from xml.sax.saxutils import escape
 
-from . import paths, services, settings, steamcmd, ue4ss
+from . import mods as server_mods, paths, services, settings, steamcmd
 from .servers import ServerError, load_games, load_servers
 
 HISTORY = os.path.join(paths.DATA, "update-history.txt")
@@ -49,21 +49,23 @@ def update(server, newest, report):
     server.update_and_restart(steamcmd.find(), False, report, branch, newest)
 
 
-def update_mods(server, release, report):
-    """Updates UE4SS if it's due. The game's own update has worked by now, so a problem here is only noted."""
-    if release:
-        try:
-            server.while_stopped(lambda: ue4ss.install(server, release, report), report)
-            record(f"{server.name}: UE4SS updated to {release.version}")
-        except Exception as e:
-            record(f"{server.name}: UE4SS not updated. {e}")
+def update_mods(server, plan, report):
+    """Updates the mod tool and mods if they're due. The game's own update has worked by now, so a problem here is only noted."""
+    done = []
+    try:
+        if plan:
+            server.while_stopped(lambda: server_mods.update(server, plan, report, done), report)
+    except Exception as e:
+        record(f"{server.name}: not all mods were updated. {e}")
+    if done:
+        record(f"{server.name}: mods updated to {', '.join(done)}")
 
 
 def mods_due(server):
     try:
-        return ue4ss.due(server)
+        return server_mods.due(server)
     except Exception as e:
-        record(f"{server.name}: couldn't check UE4SS. {e}")
+        record(f"{server.name}: couldn't check for mod updates. {e}")
         return None
 
 

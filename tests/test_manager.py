@@ -154,7 +154,7 @@ class Control(Case):
         with open(script, "w") as f:
             f.write(FAKE_SERVER)
         s = self.server
-        s.exe, s.log = os.path.join(self.dir, "pythonw.exe"), None
+        s.usual_exe, s.log = os.path.join(self.dir, "pythonw.exe"), None
         s.d["arguments"] = [script, flag]
         with mock.patch.dict(os.environ, PYTHONHOME=home), \
                 mock.patch.object(servers.services, "is_admin", return_value=False):
