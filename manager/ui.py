@@ -8,10 +8,11 @@ import winreg
 
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 
-from . import configs, services
+from . import configs, services, steamcmd
 from .api_page import ApiPage
 from .config_form import ConfigForm
-from .servers import BASE, find_steamcmd, load_servers
+from .servers import BASE, load_servers
+from .steamcmd_page import SteamCmdPage
 
 LIGHT = dict(bg="#f4f5f6", panel="#ffffff", text="#1c2226", muted="#5c6870", line="#d5dade", accent="#1f6f78",
              accent_text="#ffffff", select="#dcebed", warn_bg="#fdf0d5", warn_text="#6b4700")
@@ -694,10 +695,10 @@ class ServerPage(W.QWidget):
         return page
 
     def update_server(self):
-        steamcmd = find_steamcmd()
-        if not os.path.isfile(steamcmd):
-            return W.QMessageBox.warning(self, "SteamCMD not found", f"There's no file at {steamcmd}. Set the right "
-                                         "location in settings.json.")
+        exe = steamcmd.find()
+        if not os.path.isfile(exe):
+            return W.QMessageBox.warning(self, "SteamCMD not found", f"There's no file at {exe}. Install it, or "
+                                         "choose where it is, on the SteamCMD page.")
         branch = self.branch.currentData() if self.branch else None
         now = self.snap["build"] and self.snap["build"]["branch"]
         if branch and now and branch != now and not self.win.ask(
@@ -711,11 +712,12 @@ class ServerPage(W.QWidget):
         s, validate = self.server, self.validate.isChecked()
 
         def work(report):
+            steamcmd.check_free()  # before stopping anything
             was_running = bool(s.process())
             if was_running:
                 report("Stopping the server…")
                 s.stop()
-            s.update(steamcmd, validate, report, branch)
+            s.update(exe, validate, report, branch)
             if was_running:
                 report("Starting the server…")
                 s.start()
@@ -856,6 +858,9 @@ class Window(W.QMainWindow):
         self.services_page = ServicesPage(self)
         self.nav.addItem("All services")
         self.stack.addWidget(self.services_page)
+        self.steamcmd_page = SteamCmdPage(self)
+        self.nav.addItem("SteamCMD")
+        self.stack.addWidget(self.steamcmd_page)
         self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.nav.setCurrentRow(0)
         self.poller = Poller(self.servers)
@@ -927,6 +932,7 @@ class Window(W.QMainWindow):
             self.nav.item(i).setIcon(dot(STATE_COLORS.get(snap["state"], "#d08a1d")))
             self.nav.item(i).setToolTip(snap["state"])
         self.services_page.refresh(self.last["services"])
+        self.steamcmd_page.refresh()
 
     def closeEvent(self, event):
         if self.job:

@@ -8,10 +8,10 @@ Space Engineers, StarRupture, Valheim, V Rising and Terraria so far. Other games
 ## Setup
 
 1. Install Python 3.12, then run `py -3.12 -m pip install -r requirements.txt` in this folder.
-2. Set the location of `steamcmd.exe` in `settings.json`.
-3. In each file in `definitions`, set `install_dir` to where that server is installed. Delete the files for servers you
+2. In each file in `definitions`, set `install_dir` to where that server is installed. Delete the files for servers you
    don't have.
-4. Double-click `Server Manager.bat`.
+3. Double-click `Server Manager.bat`.
+4. If you don't have SteamCMD in `D:\steamcmd`, open the **SteamCMD** page to install it or choose where it is.
 
 ## Good to know
 
@@ -37,7 +37,9 @@ Space Engineers, StarRupture, Valheim, V Rising and Terraria so far. Other games
 - Terraria only saves when told to in its console, so the app types `save` or `exit` there. Stopping its service any
   other way, including on the All services page or by shutting down Windows, loses progress since the last save. It
   doesn't come from SteamCMD, so there's no Update tab.
-- If SteamCMD moves, change its location in `settings.json`.
+- The SteamCMD page installs and updates SteamCMD itself. The app downloads it from Valve and checks Valve's signature
+  before running it. If SteamCMD moves, choose its new place there with **Use another copy…**. The location is kept in
+  `settings.json`.
 
 ## Adding another server
 

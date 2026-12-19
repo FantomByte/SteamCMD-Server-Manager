@@ -11,7 +11,7 @@ import time
 
 import psutil
 
-from . import services
+from . import services, steamcmd
 from .configs import ConfigError, ConfigFile, get_path
 from .palworld_api import PalworldApi
 from .satisfactory_api import SatisfactoryApi
@@ -337,25 +337,20 @@ class Server:
             raise ServerError("Settings can only be saved while the server is stopped.")
         return config.save(path, changes)
 
-    def update(self, steamcmd, validate, report, branch=None):
+    def update(self, exe, validate, report, branch=None):
         if self.process():
             raise ServerError("Stop the server before updating.")
-        if any((p.info["name"] or "").lower() == "steamcmd.exe" for p in psutil.process_iter(["name"])):
-            raise ServerError("SteamCMD is already running. Wait for it to finish, then try again.")
         app = str(self.d["steam_app_id"])
-        args = [steamcmd, "+force_install_dir", self.dir, "+login", "anonymous", "+app_update", app]
+        args = ["+force_install_dir", self.dir, "+login", "anonymous", "+app_update", app]
         args += ["-beta", branch] if branch else []
         args += (["validate"] if validate else []) + ["+quit"]
-        p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                             creationflags=NO_WINDOW, text=True, encoding="utf-8", errors="replace")
-        ok = False
-        for line in p.stdout:
-            line = re.sub(r"\x1b\[[0-9;]*m", "", line).rstrip()
-            if line:
-                ok = ok or f"Success! App '{app}'" in line
-                report(line)
-        p.wait()
-        if not ok:
+        done = []
+
+        def watch(line):
+            done.append(f"Success! App '{app}'" in line)
+            report(line)
+        steamcmd.run(exe, args, watch)
+        if not any(done):
             raise ServerError("SteamCMD didn't report success. The output on the Update tab has the details.")
 
 
@@ -381,11 +376,3 @@ def load_servers():
         except Exception as e:
             errors.append(f"{os.path.basename(path)}: {type(e).__name__}: {e}")
     return servers, errors
-
-
-def find_steamcmd():
-    try:
-        with open(os.path.join(BASE, "settings.json"), encoding="utf-8") as f:
-            return json.load(f)["steamcmd"]
-    except (OSError, ValueError, KeyError):
-        return r"D:\steamcmd\steamcmd.exe"
