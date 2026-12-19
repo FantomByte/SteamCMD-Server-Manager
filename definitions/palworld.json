@@ -1,0 +1,168 @@
+{
+  "id": "palworld",
+  "name": "Palworld",
+  "install_dir": "D:\\Palworld",
+  "executable": "Pal\\Binaries\\Win64\\PalServer-Win64-Shipping-Cmd.exe",
+  "launcher": "PalServer.exe",
+  "arguments": [],
+  "start_script": "Palworld Server Start.bat",
+  "edit_script": "Palworld Server Start.bat",
+  "steam_app_id": 2394010,
+  "player_api": "palworld",
+  "stop_timeout": 30,
+  "service": {
+    "name": "Palworld",
+    "description": "Palworld dedicated server"
+  },
+  "folders": [
+    {"label": "Open saves", "path": "Pal\\Saved\\SaveGames\\0"}
+  ],
+  "overview": [
+    {"label": "Server name", "config": "settings", "template": "{ServerName}"},
+    {"label": "Player limit", "config": "settings", "template": "{ServerPlayerMaxNum}"},
+    {"label": "Public address", "config": "settings", "template": "{PublicIP}:{PublicPort}", "when": "PublicIP", "copy": true}
+  ],
+  "configs": [
+    {
+      "id": "settings",
+      "title": "Settings",
+      "format": "unreal_options",
+      "path": "Pal\\Saved\\Config\\WindowsServer\\PalWorldSettings.ini",
+      "defaults_from": "DefaultPalWorldSettings.ini",
+      "root": ["/Script/Pal.PalGameWorldSettings", "OptionSettings"],
+      "intro": "Settings that aren't in your file yet show the game's default. They're only added to it if you change them.",
+      "rules": [
+        {"type": "ports_differ", "ports": [["RCONEnabled", "RCONPort"], ["RESTAPIEnabled", "RESTAPIPort"]], "message": "RCON and the REST API can't use the same port. Change one of them."}
+      ],
+      "sections": [
+        {
+          "title": "Server",
+          "fields": [
+            {"key": "ServerName", "label": "Server name", "type": "text"},
+            {"key": "ServerDescription", "label": "Description", "type": "text"},
+            {"key": "ServerPassword", "label": "Password to join", "type": "secret"},
+            {"key": "AdminPassword", "label": "Admin password", "type": "secret", "help": "Also used by RCON and the REST API."},
+            {"key": "ServerPlayerMaxNum", "label": "Player limit", "type": "int", "min": 1, "max": 32},
+            {"key": "bIsShowJoinLeftMessage", "label": "Announce players joining and leaving", "type": "bool"},
+            {"key": "bShowPlayerList", "label": "Show the player list in the game", "type": "bool"},
+            {"key": "ChatPostLimitPerMinute", "label": "Chat messages per minute", "type": "int", "min": 0, "max": 1000},
+            {"key": "CrossplayPlatforms", "label": "Platforms that can join", "type": "text", "pattern": "\\((Steam|Xbox|PS5|Mac)(,(Steam|Xbox|PS5|Mac))*\\)", "pattern_help": "Platforms must look like (Steam,Xbox,PS5,Mac), with no spaces.", "help": "Written as (Steam,Xbox,PS5,Mac). Remove the ones you don't want."},
+            {"key": "bAllowClientMod", "label": "Allow players with mods", "type": "bool"},
+            {"key": "bUseAuth", "label": "Check players' accounts", "type": "bool"},
+            {"key": "BanListURL", "label": "Ban list address", "type": "text"}
+          ]
+        },
+        {
+          "title": "Network and remote control",
+          "fields": [
+            {"key": "PublicIP", "label": "Public IP address", "type": "ip", "help": "For the community server list."},
+            {"key": "PublicPort", "label": "Public port", "type": "int", "min": 1, "max": 65535, "help": "For the community server list. It doesn't change the port the server listens on; that's -port= in the start script."},
+            {"key": "RESTAPIEnabled", "label": "REST API", "type": "bool", "help": "Lets this app show who's online and save the world before stopping. Needs an admin password. Don't forward its port on your router."},
+            {"key": "RESTAPIPort", "label": "REST API port", "type": "int", "min": 1, "max": 65535},
+            {"key": "RCONEnabled", "label": "RCON", "type": "bool", "help": "Palworld plans to remove RCON in favour of the REST API. Don't forward its port on your router."},
+            {"key": "RCONPort", "label": "RCON port", "type": "int", "min": 1, "max": 65535}
+          ]
+        },
+        {
+          "title": "Saves and performance",
+          "fields": [
+            {"key": "AutoSaveSpan", "label": "Autosave every (seconds)", "type": "float", "min": 1, "max": 86400},
+            {"key": "bIsUseBackupSaveData", "label": "Keep world backups", "type": "bool", "help": "Uses the disk more. Backups go in the world's backup folder."},
+            {"key": "BaseCampWorkerMaxNum", "label": "Pals per base", "type": "int", "min": 1, "max": 50, "help": "50 is the most the game supports. Higher numbers slow the server."},
+            {"key": "BaseCampMaxNumInGuild", "label": "Bases per guild", "type": "int", "min": 1, "max": 10, "help": "10 is the most the game supports. Higher numbers slow the server."},
+            {"key": "BaseCampMaxNum", "label": "Bases on the whole server", "type": "int", "min": 1, "max": 10000},
+            {"key": "MaxBuildingLimitNum", "label": "Building limit per player", "type": "int", "min": 0, "max": 1000000, "help": "0 means no limit."},
+            {"key": "DropItemMaxNum", "label": "Dropped items in the world", "type": "int", "min": 0, "max": 100000},
+            {"key": "PhysicsActiveDropItemMaxNum", "label": "Dropped items using physics", "type": "int", "min": -1, "max": 100000},
+            {"key": "DropItemAliveMaxHours", "label": "Dropped items last (hours)", "type": "float", "min": 0, "max": 1000},
+            {"key": "ServerReplicatePawnCullDistance", "label": "Pal sync distance (cm)", "type": "float", "min": 5000, "max": 15000, "help": "5000 to 15000."}
+          ]
+        },
+        {
+          "title": "World",
+          "fields": [
+            {"key": "ExpRate", "label": "Experience", "type": "float", "min": 0, "max": 100, "help": "For these multipliers, 1 is normal."},
+            {"key": "DayTimeSpeedRate", "label": "Day speed", "type": "float", "min": 0, "max": 100},
+            {"key": "NightTimeSpeedRate", "label": "Night speed", "type": "float", "min": 0, "max": 100},
+            {"key": "WorkSpeedRate", "label": "Work speed", "type": "float", "min": 0, "max": 100},
+            {"key": "CollectionDropRate", "label": "Gathered items", "type": "float", "min": 0, "max": 100},
+            {"key": "CollectionObjectHpRate", "label": "Gathering node health", "type": "float", "min": 0, "max": 100},
+            {"key": "CollectionObjectRespawnSpeedRate", "label": "Gathering node respawn", "type": "float", "min": 0, "max": 100},
+            {"key": "EnemyDropItemRate", "label": "Items dropped by enemies", "type": "float", "min": 0, "max": 100},
+            {"key": "ItemWeightRate", "label": "Item weight", "type": "float", "min": 0, "max": 100},
+            {"key": "ItemCorruptionMultiplier", "label": "Food spoiling", "type": "float", "min": 0, "max": 100},
+            {"key": "EquipmentDurabilityDamageRate", "label": "Equipment wear", "type": "float", "min": 0, "max": 100},
+            {"key": "SupplyDropSpan", "label": "Supply drop every (minutes)", "type": "int", "min": 0, "max": 100000},
+            {"key": "bEnableInvaderEnemy", "label": "Raids on bases", "type": "bool"},
+            {"key": "EnablePredatorBossPal", "label": "Predator Pals", "type": "bool"},
+            {"key": "bEnableFastTravel", "label": "Fast travel", "type": "bool"},
+            {"key": "bEnableFastTravelOnlyBaseCamp", "label": "Fast travel only between bases", "type": "bool"},
+            {"key": "bIsStartLocationSelectByMap", "label": "New players choose where to start", "type": "bool"},
+            {"key": "RandomizerType", "label": "Randomise Pal locations", "type": "choice", "options": [["None", "Off"], ["Region", "Within each region"], ["All", "Everywhere"]]},
+            {"key": "RandomizerSeed", "label": "Randomiser seed", "type": "text"},
+            {"key": "bIsRandomizerPalLevelRandom", "label": "Randomise Pal levels too", "type": "bool"}
+          ]
+        },
+        {
+          "title": "Pals",
+          "fields": [
+            {"key": "PalCaptureRate", "label": "Capture chance", "type": "float", "min": 0, "max": 100},
+            {"key": "PalSpawnNumRate", "label": "Number of Pals", "type": "float", "min": 0, "max": 100, "help": "Higher numbers slow the server."},
+            {"key": "PalDamageRateAttack", "label": "Damage dealt", "type": "float", "min": 0, "max": 100},
+            {"key": "PalDamageRateDefense", "label": "Damage taken", "type": "float", "min": 0, "max": 100},
+            {"key": "PalStomachDecreaceRate", "label": "Hunger", "type": "float", "min": 0, "max": 100},
+            {"key": "PalStaminaDecreaceRate", "label": "Stamina use", "type": "float", "min": 0, "max": 100},
+            {"key": "PalAutoHPRegeneRate", "label": "Health recovery", "type": "float", "min": 0, "max": 100},
+            {"key": "PalAutoHpRegeneRateInSleep", "label": "Health recovery in the Palbox", "type": "float", "min": 0, "max": 100},
+            {"key": "PalEggDefaultHatchingTime", "label": "Huge egg hatching (hours)", "type": "float", "min": 0, "max": 1000, "help": "Other eggs take less time."},
+            {"key": "MonsterFarmActionSpeedRate", "label": "Ranch speed", "type": "float", "min": 0, "max": 100},
+            {"key": "bPalLost", "label": "Lose Pals for good when they die", "type": "bool"},
+            {"key": "bAllowGlobalPalboxExport", "label": "Allow saving Pals to the Global Palbox", "type": "bool"},
+            {"key": "bAllowGlobalPalboxImport", "label": "Allow loading Pals from the Global Palbox", "type": "bool"}
+          ]
+        },
+        {
+          "title": "Players",
+          "fields": [
+            {"key": "DeathPenalty", "label": "Dropped on death", "type": "choice", "options": [["None", "Nothing"], ["Item", "Items, but not equipment"], ["ItemAndEquipment", "All items"], ["All", "All items and team Pals"]]},
+            {"key": "PlayerDamageRateAttack", "label": "Damage dealt", "type": "float", "min": 0, "max": 100},
+            {"key": "PlayerDamageRateDefense", "label": "Damage taken", "type": "float", "min": 0, "max": 100},
+            {"key": "PlayerStomachDecreaceRate", "label": "Hunger", "type": "float", "min": 0, "max": 100},
+            {"key": "PlayerStaminaDecreaceRate", "label": "Stamina use", "type": "float", "min": 0, "max": 100},
+            {"key": "PlayerAutoHPRegeneRate", "label": "Health recovery", "type": "float", "min": 0, "max": 100},
+            {"key": "PlayerAutoHpRegeneRateInSleep", "label": "Health recovery while asleep", "type": "float", "min": 0, "max": 100},
+            {"key": "BlockRespawnTime", "label": "Respawn wait (seconds)", "type": "float", "min": 0, "max": 100000},
+            {"key": "bHardcore", "label": "Hardcore (no respawning)", "type": "bool"},
+            {"key": "bCharacterRecreateInHardcore", "label": "Allow a new character in hardcore", "type": "bool"},
+            {"key": "bExistPlayerAfterLogout", "label": "Characters stay in the world after logging out", "type": "bool"},
+            {"key": "bEnableVoiceChat", "label": "Voice chat", "type": "bool"}
+          ]
+        },
+        {
+          "title": "Guilds and buildings",
+          "fields": [
+            {"key": "GuildPlayerMaxNum", "label": "Players per guild", "type": "int", "min": 1, "max": 1000},
+            {"key": "GuildRejoinCooldownMinutes", "label": "Wait before rejoining a guild (minutes)", "type": "int", "min": 0, "max": 1000000},
+            {"key": "bAutoResetGuildNoOnlinePlayers", "label": "Delete guilds nobody plays in", "type": "bool"},
+            {"key": "AutoResetGuildTimeNoOnlinePlayers", "label": "Delete them after (hours)", "type": "float", "min": 0, "max": 100000, "help": "Only used when the setting above is on."},
+            {"key": "BuildObjectHpRate", "label": "Building health", "type": "float", "min": 0, "max": 100},
+            {"key": "BuildObjectDamageRate", "label": "Damage to buildings", "type": "float", "min": 0, "max": 100},
+            {"key": "BuildObjectDeteriorationDamageRate", "label": "Building decay", "type": "float", "min": 0, "max": 100},
+            {"key": "bBuildAreaLimit", "label": "Limit where people can build", "type": "bool"},
+            {"key": "bInvisibleOtherGuildBaseCampAreaFX", "label": "Hide the edges of other guilds' bases", "type": "bool"}
+          ]
+        },
+        {
+          "title": "Player against player",
+          "fields": [
+            {"key": "bIsPvP", "label": "PvP", "type": "bool"},
+            {"key": "bEnablePlayerToPlayerDamage", "label": "Players can hurt each other", "type": "bool"},
+            {"key": "bEnableFriendlyFire", "label": "Friendly fire", "type": "bool"},
+            {"key": "bEnableDefenseOtherGuildPlayer", "label": "Bases defend against other guilds", "type": "bool"},
+            {"key": "bCanPickupOtherGuildDeathPenaltyDrop", "label": "Can take items other guilds dropped on death", "type": "bool"}
+          ]
+        }
+      ]
+    }
+  ]
+}

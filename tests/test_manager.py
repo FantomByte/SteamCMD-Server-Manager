@@ -1,5 +1,6 @@
 """Run with:  py -3.12 -m unittest discover tests
 Everything happens in temporary folders; no real server or service is touched."""
+import base64
 import copy
 import glob
 import http.server
@@ -319,11 +320,125 @@ class Api(unittest.TestCase):
                           like("300", 600.0), like("3", 2.0)], ["False", "false", "0", "600.0", "600", "2"])
 
 
+class PalApi(http.server.BaseHTTPRequestHandler):
+    """Answers like Palworld's REST API."""
+
+    def answer(self, body):
+        self.server.calls.append((self.command, self.path))
+        good = "Basic " + base64.b64encode(b"admin:s3cret, (x)").decode()
+        status = 200 if self.headers["Authorization"] == good else 401
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self.answer(b'{"players": [{"name": "Ana"}, {"name": "", "accountName": "bo"}]}')
+
+    def do_POST(self):
+        self.answer(b"OK")
+
+    def log_message(self, *args):
+        pass
+
+
+class Palworld(unittest.TestCase):
+    HEAD = b"[/Script/Pal.PalGameWorldSettings]\r\nOptionSettings=("
+    BODY = (b'Difficulty=None,ExpRate=1.000000,Spawn=3.00000,DeathPenalty=All,bIsPvP=False,BaseCampWorkerMaxNum=50,'
+            b'ServerName="A, (b) = c",AdminPassword="s3cret, (x)",ServerPassword="1234",RCONEnabled=True,RCONPort=8212')
+    DEFAULTS = (b'ExpRate=1.000000,RESTAPIEnabled=False,RESTAPIPort=8212,CrossplayPlatforms=(Steam,Xbox,PS5,Mac),'
+                b'DenyTechnologyList=,RandomizerSeed="",BrandNew=2.000000')
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        with open(os.path.join(BASE, "definitions", "palworld.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        d["install_dir"] = self.dir
+        self.server = servers.Server(d)
+        self.server.backups = self.server.configs[0].backup_root = os.path.join(self.dir, "backups")
+        self.config = self.server.configs[0]
+        self.path = os.path.join(self.dir, self.config.spec["path"])
+        os.makedirs(os.path.dirname(self.path))
+        self.put(self.path, self.BODY)
+        self.put(os.path.join(self.dir, "DefaultPalWorldSettings.ini"), self.DEFAULTS)
+
+    def put(self, path, body):
+        with open(path, "wb") as f:
+            f.write(self.HEAD + body + b")\r\n\r\n")
+
+    def get(self):
+        with open(self.path, "rb") as f:
+            return f.read()
+
+    def save(self, **changes):
+        self.config.save(self.path, [(self.config.root + [k], v) for k, v in changes.items()])
+
+    def test_reading_fills_gaps_from_the_defaults(self):
+        values, extra = self.config.load(self.path)
+        self.assertEqual((values["ServerName"], values["ServerPassword"], values["ExpRate"], values["bIsPvP"]),
+                         ("A, (b) = c", "1234", 1.0, False))
+        self.assertEqual((values["RESTAPIPort"], values["CrossplayPlatforms"]), (8212, "(Steam,Xbox,PS5,Mac)"))
+        self.assertEqual({e["label"]: e["value"] for e in extra},
+                         {"Difficulty": "None", "Spawn": 3.0, "BrandNew": 2.0, "DenyTechnologyList": ""})
+
+    def test_only_named_settings_change_in_the_games_style(self):
+        self.save(ExpRate=2, bIsPvP=True, ServerPassword="99, (z", BaseCampWorkerMaxNum=20, RandomizerSeed="7",
+                  BrandNew=1.5, CrossplayPlatforms="(Steam,Mac)")
+        want = (self.BODY.replace(b"ExpRate=1.000000", b"ExpRate=2.000000").replace(b"PvP=False", b"PvP=True")
+                .replace(b'"1234"', b'"99, (z"').replace(b"Num=50", b"Num=20"))
+        self.assertEqual(self.get().rstrip(), self.HEAD + want +
+                         b',RandomizerSeed="7",BrandNew=1.500000,CrossplayPlatforms=(Steam,Mac))')
+
+    def test_bad_values_leave_the_file_alone(self):
+        before = self.get()
+        for change in ({"ServerName": 'a"b'}, {"ServerName": "a\\b"}, {"DeathPenalty": "All,ExpRate=9"},
+                       {"CrossplayPlatforms": "(Steam"}):
+            with self.assertRaises(configs.ConfigError, msg=change):
+                self.save(**change)
+            self.assertEqual(self.get(), before)
+
+    def test_read_only_file_is_saved_and_stays_read_only(self):
+        os.chmod(self.path, 0o444)
+        self.addCleanup(lambda: [os.chmod(p, 0o666) for p in glob.glob(self.dir + "/**/*.ini", recursive=True)])
+        self.save(ExpRate=3)
+        self.assertIn(b"ExpRate=3.000000", self.get())
+        self.assertFalse(os.access(self.path, os.W_OK))
+
+    def test_same_port_only_matters_when_both_are_on(self):
+        values, _ = self.config.load(self.path)
+        self.assertEqual(self.config.problems(values), [])
+        self.assertEqual(len(self.config.problems({**values, "RESTAPIEnabled": True})), 1)
+        self.assertEqual(self.config.problems({**values, "RESTAPIEnabled": True, "RESTAPIPort": 8214}), [])
+
+    def test_player_list_and_save(self):
+        api = self.server.player_api
+        self.assertIn("turn on the REST API", api.players(True)[1])
+        self.assertFalse(api.save_world())
+        fake = http.server.ThreadingHTTPServer(("127.0.0.1", 0), PalApi)
+        fake.calls = []
+        threading.Thread(target=fake.serve_forever, daemon=True).start()
+        self.save(RESTAPIEnabled=True, RESTAPIPort=fake.server_port)
+        api.players(False)
+        self.assertEqual(api.players(True), (["Ana", "bo"], None))
+        self.assertTrue(api.save_world())
+        self.assertEqual(fake.calls, [("GET", "/v1/api/players"), ("POST", "/v1/api/save")])
+        self.save(AdminPassword="wrong")
+        api.players(False)
+        self.assertIn("admin password", api.players(True)[1])
+        fake.shutdown()
+        fake.server_close()
+        api.players(False)
+        names, why = api.players(True)
+        self.assertEqual(names, [])
+        self.assertIn("isn't available", why)
+
+
 class Definitions(unittest.TestCase):
     def test_all_load(self):
         loaded, errors = servers.load_servers()
         self.assertEqual(errors, [])
-        self.assertTrue({"windrose", "satisfactory"} <= {s.id for s in loaded})
+        self.assertTrue({"windrose", "satisfactory", "palworld"} <= {s.id for s in loaded})
 
 
 class Services(unittest.TestCase):

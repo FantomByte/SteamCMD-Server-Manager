@@ -13,6 +13,7 @@ import psutil
 
 from . import services
 from .configs import ConfigFile, get_path
+from .palworld_api import PalworldApi
 from .satisfactory_api import SatisfactoryApi
 
 NO_WINDOW = 0x08000000
@@ -110,6 +111,7 @@ class Server:
         self._resume = []
         self.api = (SatisfactoryApi(os.path.join(BASE, "secrets", self.id + ".token"))
                     if d.get("api") == "satisfactory" else None)
+        self.player_api = PalworldApi(self.configs[0]) if d.get("player_api") == "palworld" else None
 
     def config(self, config_id):
         return next(c for c in self.configs if c.id == config_id)
@@ -167,6 +169,8 @@ class Server:
         if self.api:
             snap["api"] = self.api.poll(snap["state"] == "Running", self.log.facts.get("Port"))
             snap["online"] = get_path(snap["api"].get("game", {}), ["NumConnectedPlayers"])
+        if self.player_api:
+            snap["players"], snap["players_unknown"] = self.player_api.players(snap["running"])
         return snap
 
     def installed_build(self):
@@ -208,6 +212,8 @@ class Server:
             time.sleep(0.5)
 
     def stop(self):
+        if self.player_api and self.process():
+            self.player_api.save_world()
         found = services.list_services()
         service = self.find_service(found)
         if service and service["status"] != "stopped":

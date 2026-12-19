@@ -2,7 +2,7 @@
 companion tool for managing SteamCMD Dedicated Servers. Can be used to manage existing servers.
 
 A Windows desktop app that starts, stops, configures and updates dedicated servers, and manages the services that run
-them through [NSSM](https://nssm.cc). It supports Windrose and Satisfactory so far. Other games can be added with a
+them through [NSSM](https://nssm.cc). It supports Windrose, Satisfactory and Palworld so far. Other games can be added with a
 definition file.
 
 ## Setup
@@ -22,6 +22,7 @@ definition file.
   **Stop, save and restart**.
 - The previous version of every file the app changes is kept in `backups`. These copies include server passwords.
 - Satisfactory's API token is stored in `secrets`, encrypted for your Windows account. On another PC or account, connect again.
+- Palworld's player list needs its REST API, which you can turn on in the Settings tab.
 - If SteamCMD moves, change its location in `settings.json`.
 
 ## Adding another server
@@ -41,7 +42,8 @@ new one. The main parts:
 
 Field types: `text`, `secret`, `bool`, `int`, `float`, `choice`, `ip`, `readonly`, `file_choice`.
 
-JSON and INI files are supported (`"format": "ini"`; `satisfactory.json` is the example). Games that use `.xml` or
+JSON and INI files are supported (`"format": "ini"`; `satisfactory.json` is the example). `"unreal_options"` is for INI
+files that keep every setting on one `Name=(...)` line, as in `palworld.json`. Games that use `.xml` or
 `.properties` files, or that keep their
 settings in the start script, need a new reader in `manager/configs.py`.
 

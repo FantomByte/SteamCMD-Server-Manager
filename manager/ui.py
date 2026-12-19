@@ -455,7 +455,7 @@ class ServerPage(W.QWidget):
         row.addWidget(W.QPushButton("Open server folder", clicked=lambda: open_path(self.server.dir)))
         row.addWidget(W.QPushButton("Open settings backups", clicked=self.open_backups))
         for item in self.server.d.get("folders", []):
-            path = os.path.expandvars(item["path"])
+            path = os.path.join(self.server.dir, os.path.expandvars(item["path"]))
             row.addWidget(W.QPushButton(item["label"], clicked=lambda _, p=path: open_path(p)))
         if self.server.d.get("edit_script"):
             row.addWidget(W.QPushButton("Edit start script", clicked=self.edit_script))
@@ -510,6 +510,7 @@ class ServerPage(W.QWidget):
         self.alert.setVisible(bool(alerts))
         names = self.snap["players" if self.tracks_players else "joined"]
         nobody = "Nobody is connected." if self.tracks_players else "Nobody yet."
+        nobody = self.snap.get("players_unknown") or nobody
         text = "\n".join(names) if names else nobody if self.snap["running"] else "The server is stopped."
         if names and not self.tracks_players:
             text += "\n\nThe log doesn't say when people leave, so some of them may have gone."
@@ -720,7 +721,8 @@ class ServerPage(W.QWidget):
                        else "Nobody is connected right now.")
             return self.win.ask(f"{verb} {self.server.name}?", f"{who} {detail}".strip(), verb)
         who = (f"{len(names)} player{'s' if len(names) > 1 else ''} will be disconnected: {', '.join(names)}."
-               if names else "Nobody is connected right now.")
+               if names else "Anyone connected will be disconnected." if self.snap.get("players_unknown")
+               else "Nobody is connected right now.")
         return self.win.ask(f"{verb} {self.server.name}?", f"{who} {detail}".strip(), verb)
 
     def start(self):
@@ -776,7 +778,8 @@ class ServerPage(W.QWidget):
         if snap["running"]:
             service = snap["service"]
             bits = [f"{snap['state']} for {duration(time.time() - snap['started'])}",
-                    *([f"{len(snap['players'])} online"] if self.tracks_players else
+                    *([] if snap.get("players_unknown") else
+                      [f"{len(snap['players'])} online"] if self.tracks_players else
                       [f"{snap['online']} online"] if snap.get("online") is not None else []), f"{snap['memory'] / 2**30:.1f} GB memory",
                     f"{snap['cpu']:.0f}% CPU",
                     "as a service" if service and service["status"] == "running" else "not as a service"]

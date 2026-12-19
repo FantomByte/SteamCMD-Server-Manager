@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 
 NO_WINDOW = 0x08000000
@@ -143,13 +144,109 @@ def edit_ini(raw, changes):
     return bom + (newline.join(lines) + newline).encode(enc)
 
 
+def _split_options(text):
+    """Splits (A=1,B="x,y",C=(p,q)) at its top-level commas."""
+    if not (text.startswith("(") and text.endswith(")")):
+        raise ConfigError("The settings line isn't in the form (Name=Value,...).")
+    parts, start, depth, quoted = [], 1, 0, False
+    for i in range(1, len(text) - 1):
+        c = text[i]
+        if c == '"':
+            quoted = not quoted
+        elif quoted:
+            continue
+        elif c in "()":
+            depth += 1 if c == "(" else -1
+            if depth < 0:
+                break
+        elif c == "," and not depth:
+            parts.append(text[start:i])
+            start = i + 1
+    if quoted or depth:
+        raise ConfigError("The settings line has a quote or bracket that isn't closed.")
+    parts.append(text[start:-1])
+    parts = [p for p in parts if p.strip()]
+    if any("=" not in p for p in parts):
+        raise ConfigError("The settings line has an entry without a value.")
+    return parts
+
+
+def _option(part):
+    key, value = part.split("=", 1)
+    return key.strip(), value.strip()
+
+
+def _option_typed(value):
+    return value[1:-1] if len(value) > 1 and value[0] == value[-1] == '"' else _ini_typed(value)
+
+
+def read_options(path):
+    """An INI file where one value holds many settings, as Palworld's OptionSettings=(...) does."""
+    data, raw = read_ini(path)
+    for values in data.values():
+        for key, value in values.items():
+            if isinstance(value, str) and value.startswith("("):
+                values[key] = {k: _option_typed(v) for k, v in map(_option, _split_options(value))}
+    return data, raw
+
+
+def _raw_options(raw, section, name):
+    """(line number, line, entries), or None if the file has no such line."""
+    lines = _ini_text(raw)[0].splitlines()
+    for i, s, k, value in _ini_lines(lines):
+        if (s.lower(), k.lower()) == (section.lower(), name.lower()):
+            return i, lines, _split_options(value)
+    return None
+
+
+def _encode_option(value, example):
+    """Writes a value the way the game wrote the old one: quoted, 1.000000, or plain."""
+    if isinstance(value, bool):
+        return str(value)
+    if example.startswith('"') or (not example and isinstance(value, str)):
+        if re.search(r'["\\\r\n]', value):
+            raise ConfigError('Text settings can\'t contain " or \\.')
+        return f'"{value}"'
+    if isinstance(value, (int, float)) and re.fullmatch(r"-?\d+\.\d*", example):
+        return f"{value:.6f}"
+    return str(value)
+
+
+def edit_options(raw, changes, defaults_raw=b""):
+    """Changes only the named entries. defaults_raw shows how to write ones the file doesn't have."""
+    section, name = changes[0][0][:2]
+    found, default = _raw_options(raw, section, name), _raw_options(defaults_raw, section, name)
+    parts = list(found[2]) if found else []
+    examples = {k.lower(): v for k, v in map(_option, default[2] if default else [])}
+    for (_, _, key), value in changes:
+        at = next((i for i, p in enumerate(parts) if _option(p)[0].lower() == key.lower()), None)
+        example = _option(parts[at])[1] if at is not None else None
+        new = f"{key}={_encode_option(value, examples.get(key.lower(), '') if example is None else example)}"
+        if at is None:
+            parts.append(new)
+        else:
+            parts[at] = new
+    text = "(" + ",".join(parts) + ")"
+    if len(_split_options(text)) != len(parts):
+        raise ConfigError("One of the new values has a comma or bracket the game would misread.")
+    return edit_ini(raw, [((section, name), text)])
+
+
 def atomic_write(path, content):
     tmp = path + ".tmp"
     with open(tmp, "wb") as f:
         f.write(content)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, path)
+    # Some people mark a settings file read-only so the game can't reset it. Keep it that way.
+    locked = os.path.exists(path) and not os.stat(path).st_mode & stat.S_IWRITE
+    if locked:
+        os.chmod(path, stat.S_IWRITE)
+    try:
+        os.replace(tmp, path)
+    finally:
+        if locked:
+            os.chmod(path, stat.S_IREAD)
 
 
 def make_backup(paths, backup_root, label):
@@ -179,7 +276,7 @@ class ConfigFile:
         self.install_dir = install_dir
         self.backup_root = backup_root
         self.root = spec.get("root", [])
-        self.read = read_ini if spec.get("format") == "ini" else read_json
+        self.read = {"ini": read_ini, "unreal_options": read_options}.get(spec.get("format"), read_json)
         self.fields = []
         for section in spec["sections"]:
             for f in section["fields"]:
@@ -215,7 +312,19 @@ class ConfigFile:
     def load(self, path):
         """Returns ({field id: value}, [extra fields found in the file])."""
         data, _ = self.read(path)
+        defaults = self._defaults()[0]
+        for p, value in leaves(defaults):
+            if get_path(data, p) is None:
+                set_path(data, p, value)
         return {f["id"]: get_path(data, f["path"]) for f in self.fields}, self._extra_fields(data)
+
+    def _defaults(self):
+        """(data, raw bytes) of the file where the game lists its default settings, if it has one."""
+        name = self.spec.get("defaults_from")
+        try:
+            return self.read(os.path.join(self.install_dir, name)) if name else ({}, b"")
+        except (ConfigError, OSError):
+            return {}, b""
 
     def _extra_fields(self, data):
         """Settings in the file that the definition doesn't know, e.g. added by a game update."""
@@ -254,6 +363,10 @@ class ConfigFile:
                     out.append(rule["text_only"])
                 if flag and not text:
                     out.append(rule["flag_only"])
+            if rule["type"] == "ports_differ":
+                used = [values.get(port) for on, port in rule["ports"] if values.get(on)]
+                if len(set(used)) < len(used):
+                    out.append(rule["message"])
         return out
 
     def save(self, path, changes):
@@ -265,6 +378,8 @@ class ConfigFile:
         data, raw = self.read(path)
         if self.read is read_ini:
             content = edit_ini(raw, changes)
+        elif self.read is read_options:
+            content = edit_options(raw, changes, self._defaults()[1])
         else:
             for json_path, value in changes:
                 set_path(data, json_path, value)
@@ -280,7 +395,8 @@ class ConfigFile:
             self._after_save(path)
         except Exception:
             for original, copy in pairs:
-                shutil.copy2(copy, original)
+                with open(copy, "rb") as f:
+                    atomic_write(original, f.read())
             raise
         return os.path.dirname(pairs[0][1])
 
