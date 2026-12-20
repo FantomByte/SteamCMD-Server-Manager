@@ -200,6 +200,8 @@ class SonsOfTheForest(Case):
     def test_newest_log(self):
         s = self.set_up()
         self.put("userdata\\logs\\sotf_log_2026-12-01.txt", "old\n")
+        old = os.path.join(self.dir, "userdata\\logs\\sotf_log_2026-12-01.txt")
+        os.utime(old, (os.path.getmtime(old) - 60,) * 2)  # Windows can give two files written together the same time
         s = self.server({"id": self.name, "name": "X", "install_dir": self.dir, "start_script": "StartServer.bat"})
         self.put("userdata\\logs\\sotf_log_2026-12-02.txt", "#DSL Dedicated server loaded.\n")
         s.log.poll()
