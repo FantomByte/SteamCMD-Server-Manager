@@ -214,6 +214,8 @@ class ModsPage(W.QWidget):
 
         def work(report):
             self.release = self.tool.latest()
+            if s["installed"]:
+                self.server.backup_first(report)
             self.tool.install(self.release, report)
         self.run(f"Installing {name}", work)
 
@@ -236,7 +238,7 @@ class ModsPage(W.QWidget):
 
     def update_mods(self):
         plan = {"tool": None, "mods": dict(self.newer)}
-        if self.win.ask("Update the mods?", ", ".join(plan["mods"]) + ". The versions you have now are backed up first."
+        if self.win.ask("Update the mods?", ", ".join(plan["mods"]) + ". The versions you have now and the worlds are backed up first."
                         + self.restarts(), "Update"):
             self.run("Updating mods", lambda report: mods.update(self.server, plan, report, []))
 

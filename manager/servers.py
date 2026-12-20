@@ -500,21 +500,25 @@ class Server:
         self.while_stopped(work, report)
 
     def backup_first(self, report, reason="before update"):
-        """Backs up the worlds before an update, unless that's turned off. Not updating is better than losing a world."""
-        if not backups.plan()["before_update"]:
+        """Backs up the worlds before any update: of the game, its mods or its modpack. Not updating is better than
+        losing a world, so it raises ServerError if they can't be backed up."""
+        where = backups.folders(self)
+        if not where:
+            raise ServerError("Not updated, because the worlds couldn't be backed up first: the app doesn't know where "
+                              "this game keeps them. Choose the folder on the Backups tab.")
+        if not any(os.path.isdir(p) for p in where):
+            report("Nothing to back up yet: the server hasn't made a world.")
             return
         problem = backups.missing(self)
         if problem:
-            report(f"Not backed up first: {problem}")
-            return
+            raise ServerError(f"Not updated, because the worlds couldn't be backed up first. {problem}")
         if backups.unchanged(self, reason):
             report("Not backed up again: nothing has changed since the last backup before an update.")
             return  # e.g. tried again while SteamCMD was busy
         try:
             backups.make(self, reason, report)
         except Exception as e:
-            raise ServerError(f"Not updated, because the worlds couldn't be backed up first. {e} To update anyway, turn "
-                              "off backups before updates on the Backups and restarts page.")
+            raise ServerError(f"Not updated, because the worlds couldn't be backed up first. {e}")
 
     def while_stopped(self, work, report):
         """Stops the server if it's running, does the work, and starts it again even if that failed."""

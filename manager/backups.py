@@ -14,7 +14,7 @@ import zipfile
 from . import paths, settings
 
 ROOT = os.path.join(paths.DATA, "world-backups")
-DEFAULT = {"keep": 10, "before_update": True, "every_hours": 0, "copy_to": ""}
+DEFAULT = {"keep": 10, "every_hours": 0, "copy_to": ""}
 MANIFEST = "backup.json"
 SAVE_WAIT = 5  # seconds for a server to write its world after being asked to save
 

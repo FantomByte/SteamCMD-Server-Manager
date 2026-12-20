@@ -43,6 +43,7 @@ class Case(unittest.TestCase):
         with open(os.path.join(BASE, "definitions", game + ".json"), encoding="utf-8") as f:
             s = servers.Server({**json.load(f), "install_dir": os.path.join(self.dir, game)})
         s.backups, s.process = os.path.join(self.dir, "backups"), lambda: None
+        s.backup_first = mock.Mock()  # the real one would back up the worlds on this PC
         os.makedirs(s.dir)
         return s
 
@@ -217,6 +218,7 @@ class Thunder(Case):
             plan, done = mods.due(self.s), []
             mods.update(self.s, plan, lambda _: None, done)
         install.assert_called_once()
+        self.s.backup_first.assert_called_once()
         self.assertEqual(done, ["BepInEx 5", "O-Mod 2.1.0"])
         self.assertEqual([self.get(self.s, "BepInEx/" + n) for n in ("plugins/O-Mod/Mod.dll", "plugins/O-Mod/Mod2.dll", "patchers/O-Mod/P.dll")],
                          [None, "3", None])

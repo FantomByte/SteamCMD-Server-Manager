@@ -3,7 +3,7 @@ import threading
 
 from PyQt5 import QtCore, QtWidgets as W
 
-from . import auto_update, settings
+from . import auto_update, curseforge, settings
 
 EVERY = 6 * 60 * 60 * 1000  # milliseconds between automatic checks
 
@@ -35,7 +35,7 @@ class UpdatesPage(W.QWidget):
         bar.addStretch(1)
         col.addLayout(bar)
         self.table = W.QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Server (tick to update on schedule)", "Installed build", "Latest build", "State"])
+        self.table.setHorizontalHeaderLabels(["Server (tick to update on schedule)", "Installed", "Latest", "State"])
         self.table.setSelectionMode(W.QTableWidget.NoSelection)
         self.table.setFocusPolicy(QtCore.Qt.NoFocus)
         self.table.setEditTriggers(W.QTableWidget.NoEditTriggers)
@@ -75,7 +75,9 @@ class UpdatesPage(W.QWidget):
         self.wait = W.QCheckBox("Wait up to 2 hours for people to stop playing, otherwise try again next time")
         col.addWidget(self.wait)
         col.addWidget(W.QLabel("Works while this app is closed, as long as you're signed in to Windows. Running servers are "
-                               "restarted, stopped ones stay stopped. Servers that can't say who's online don't wait.",
+                               "restarted, stopped ones stay stopped. Servers that can't say who's online don't wait. The worlds are "
+                               "always backed up first. Modded Minecraft servers get their modpack's newest version from "
+                               "CurseForge, which needs the CurseForge API key on their Modpack tab.",
                                objectName="muted", wordWrap=True))
         for signal in (self.on.toggled, self.day.currentIndexChanged, self.time.timeChanged, self.wait.toggled):
             signal.connect(lambda _: self.buttons())
@@ -83,10 +85,12 @@ class UpdatesPage(W.QWidget):
 
     # ---- checking ----
     def servers(self):
-        return [s for s in self.win.servers if auto_update.can_check(s)]
+        """The servers the schedule can update: Steam games, and Minecraft servers with a modpack."""
+        return [s for s in self.win.servers if auto_update.can_schedule(s)]
 
     def old(self):
-        return [s for s in self.servers() if auto_update.is_old(s, self.latest.get(s.id)) and not auto_update.is_held(s)]
+        """Steam games with a new build. A new modpack version is installed on the server's Modpack tab."""
+        return [s for s in self.servers() if auto_update.can_check(s) and auto_update.is_old(s, self.latest.get(s.id)) and not auto_update.is_held(s)]
 
     def begin(self):
         """Automatic checks, unless they're turned off."""
@@ -107,9 +111,15 @@ class UpdatesPage(W.QWidget):
 
         def work():
             try:
-                result = auto_update.latest(servers), ""
+                result = auto_update.latest([s for s in servers if auto_update.can_check(s)]), ""
             except Exception as e:
                 result = {}, str(e) or type(e).__name__
+            for s in servers:
+                if auto_update.is_pack(s) and curseforge.key():
+                    try:
+                        result[0][s.id] = auto_update.latest_pack(s).version
+                    except Exception:
+                        pass  # shown as not known
             try:
                 self.checked.emit(*result, ask)
             except RuntimeError:
@@ -220,6 +230,12 @@ class UpdatesPage(W.QWidget):
             self.state.setText(f"Couldn't check: {self.error}")
         rows = []
         for s in self.servers():
+            if auto_update.is_pack(s):
+                have, new = auto_update.pack_version(s), self.latest.get(s.id)
+                state = ("Modpack: needs a CurseForge API key to check" if not curseforge.key() else "" if not new else
+                         "Modpack update available" if new != have else "Up to date")
+                rows.append((s.id, s.name, have, new or "", state, True))
+                continue
             have, new = s.installed_build(), self.latest.get(s.id)
             branch = f" ({have['branch']})" if have and have["branch"] != "public" else ""
             held = auto_update.is_held(s)

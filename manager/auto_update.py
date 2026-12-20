@@ -1,16 +1,18 @@
-"""Updating game servers: what's out of date, updating several in a row, and doing it on a schedule.
+"""Updating game servers: what's out of date, updating several in a row, and doing it on a schedule. Modded Minecraft
+servers are updated to their modpack's newest version from CurseForge, which needs the CurseForge API key.
 
 The schedule is a Windows scheduled task that starts this app with --scheduled-update, so it works while the app is
 closed. It has to run as administrator, because servers that are services can't be stopped without that."""
 import csv
 import datetime
 import os
+import shutil
 import subprocess
 import sys
 import time
 from xml.sax.saxutils import escape
 
-from . import alerts, builds, mods as server_mods, paths, services, settings, steamcmd
+from . import alerts, builds, curseforge, modpack, mods as server_mods, paths, services, settings, steamcmd
 from .servers import ServerError, load_games, load_servers
 
 HISTORY = os.path.join(paths.DATA, "update-history.txt")
@@ -23,6 +25,47 @@ DEFAULT = {"on": False, "day": None, "time": "05:00", "wait": True, "servers": [
 # ---- what's out of date ----
 def can_check(server):
     return bool(server.d.get("steam_app_id"))
+
+
+def is_pack(server):
+    """A Minecraft server with a modpack, which is updated from CurseForge instead of Steam."""
+    return server.d.get("engine") == "minecraft" and os.path.isdir(os.path.join(server.dir, "mods"))
+
+
+def can_schedule(server):
+    return can_check(server) or is_pack(server)
+
+
+def pack_version(server):
+    return modpack.installed(server.dir)[1]
+
+
+def latest_pack(server):
+    """The newest version of the server's modpack on CurseForge. Raises ServerError if that can't be found out."""
+    if not curseforge.key():
+        raise ServerError("Checking for a new version of its modpack needs a CurseForge API key. Enter it on its Modpack tab.")
+    slug = modpack.options(server)["slug"]
+    if not slug:
+        raise ServerError("The app doesn't know its modpack's CurseForge page. Enter it on its Modpack tab.")
+    try:
+        return curseforge.latest(slug)
+    except curseforge.Error as e:
+        raise ServerError(str(e))
+
+
+def update_pack(server, pack, report):
+    """Downloads the pack's server files and updates to them. The worlds are backed up first, and the server is
+    restarted if it was running."""
+    if not pack.url:
+        raise ServerError(f"{pack.version} can only be downloaded in a browser, so update it on its Modpack tab.")
+    folder = os.path.join(server.dir, ".download")
+    try:
+        path = curseforge.download(pack, folder, report)
+        modpack.update(server, path, report)
+    except curseforge.Error as e:
+        raise ServerError(str(e))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def latest(servers):
@@ -196,22 +239,39 @@ def run_scheduled():
         servers, errors = load_servers(load_games()[0])
         for e in errors:
             record(e)
-        waiting = [s for s in servers if s.id in plan["servers"] and can_check(s) and not s.in_steam]
+        chosen = [s for s in servers if s.id in plan["servers"]]
+        waiting = [s for s in chosen if can_check(s) and not s.in_steam]
         for s in [s for s in waiting if is_held(s)]:
             record(f"{s.name}: held at build {builds.held(s)}, so not updated.")
         waiting = [s for s in waiting if not is_held(s)]
-        newest = _patiently(lambda: latest(waiting), STEAM_WAIT)
     except Exception as e:
         record(f"Couldn't check for updates. {e}")
         return 1
+    failed = False
+    try:
+        newest = _patiently(lambda: latest(waiting), STEAM_WAIT) if waiting else {}
+    except Exception as e:
+        record(f"Couldn't check Steam for updates. {e}")
+        newest, waiting, failed = {}, [], True
     for s in waiting:
         if s.id not in newest:
             record(f"{s.name}: couldn't tell which build is the latest.")
     mods = {s.id: mods_due(s) for s in waiting}
     waiting = [s for s in waiting if is_old(s, newest.get(s.id)) or mods[s.id]]
+    packs = {}
+    for s in [s for s in chosen if is_pack(s)]:
+        try:
+            pack = latest_pack(s)
+        except Exception as e:
+            failed = True
+            record(f"{s.name}: couldn't check for a new version of its modpack. {e}")
+            continue
+        if pack.version != pack_version(s):
+            packs[s.id] = pack
+            waiting.append(s)
     if not waiting:
         record("Checked for updates. Nothing new.")
-    end, told, failed = time.time() + PLAYER_WAIT, set(), False
+    end, told = time.time() + PLAYER_WAIT, set()
     while waiting:
         later = []
         for s in waiting:
@@ -227,6 +287,13 @@ def run_scheduled():
                     record(f"{s.name}: not updated, because people were still playing. It's tried again next time.")
                     continue
                 _allowed(s)
+                if s.id in packs:
+                    before = pack_version(s) or "the version it had"
+                    update_pack(s, packs[s.id], lambda _: None)
+                    record(f"{s.name}: modpack updated from {before} to {packs[s.id].version}.")
+                    alerts.send("update", f"{s.name} updated", f"{s.name}'s modpack was updated from {before} to "
+                                f"{packs[s.id].version}.")
+                    continue
                 if is_old(s, newest.get(s.id)):
                     before = s.installed_build()["build"]
                     _patiently(lambda: update(s, newest[s.id], lambda _: None), STEAM_WAIT)

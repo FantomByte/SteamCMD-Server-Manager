@@ -30,7 +30,6 @@ class SchedulePage(W.QWidget):
         box = W.QGroupBox("World backups")
         form = W.QFormLayout(box)
         form.setHorizontalSpacing(18)
-        self.before = W.QCheckBox("Back up the worlds before each game update, and don't update if that fails")
         self.keep = W.QSpinBox(minimum=1, maximum=500, suffix=" backups")
         self.keep.setMaximumWidth(140)
         self.every = W.QSpinBox(minimum=0, maximum=168, suffix=" hours", specialValueText="Never")
@@ -40,7 +39,8 @@ class SchedulePage(W.QWidget):
         row.addWidget(self.copy_to, 1)
         row.addWidget(W.QPushButton("Browse…", clicked=self.browse))
         self.backups_b = W.QPushButton("Save", objectName="primary", clicked=self.save_backups)
-        form.addRow("", self.before)
+        form.addRow("", W.QLabel("The worlds are always backed up before an update of a game, its mods or its modpack. If "
+                                 "that fails, the server isn't updated.", objectName="muted", wordWrap=True))
         form.addRow("Keep the newest", self.keep)
         form.addRow("Back up running servers every", self.every)
         form.addRow("Also copy each backup to", row)
@@ -51,7 +51,7 @@ class SchedulePage(W.QWidget):
         save_row.addWidget(self.backups_b)
         save_row.addStretch(1)
         form.addRow("", save_row)
-        for signal in (self.before.toggled, self.keep.valueChanged, self.every.valueChanged, self.copy_to.textChanged):
+        for signal in (self.keep.valueChanged, self.every.valueChanged, self.copy_to.textChanged):
             signal.connect(lambda _: self.buttons())
         return box
 
@@ -61,7 +61,7 @@ class SchedulePage(W.QWidget):
             self.copy_to.setText(os.path.normpath(folder))
 
     def backup_plan(self):
-        return {"before_update": self.before.isChecked(), "keep": self.keep.value(), "every_hours": self.every.value(),
+        return {"keep": self.keep.value(), "every_hours": self.every.value(),
                 "copy_to": self.copy_to.text().strip()}
 
     def save_backups(self):
@@ -129,7 +129,6 @@ class SchedulePage(W.QWidget):
 
     def fill(self):
         b = backups.plan()
-        self.before.setChecked(bool(b["before_update"]))
         self.keep.setValue(int(b["keep"]))
         self.every.setValue(int(b["every_hours"]))
         self.copy_to.setText(b["copy_to"])

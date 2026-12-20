@@ -263,7 +263,10 @@ def due(server):
 
 
 def update(server, plan, report, done):
-    """Does what due() found, and adds each thing that worked to done. The server has to be stopped."""
+    """Does what due() found, and adds each thing that worked to done. The server has to be stopped. The worlds are
+    backed up first, as a new version of a mod can change them."""
+    if plan["tool"] or plan["mods"]:
+        server.backup_first(report)
     if plan["tool"]:
         tool = modtools.tool(server)
         tool.install(plan["tool"], report)

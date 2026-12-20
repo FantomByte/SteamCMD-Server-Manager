@@ -1,7 +1,9 @@
-- **Search settings.** Each settings tab has a search box. Type part of a setting's name, description or key in the file to see only the matching settings.
-- **Minecraft icons.** Modpack servers show their pack's logo from CurseForge. That needs a CurseForge API key; without one, they show the icon the pack gives the server list. Vanilla servers show Minecraft's icon from minecraft.net.
+- **Backups before every update.** Worlds are backed up before updates of a game, its mods, its mod tool (such as UE4SS or BepInEx) or its modpack, whether by hand or on a schedule. This can't be turned off any more. If the backup fails, the server isn't updated. A server that hasn't made a world yet is updated without one.
+- **Modpacks on the update schedule.** Modded Minecraft servers are listed on the Game updates page and can be ticked for the schedule. They get their modpack's newest version from CurseForge, with your extra mods put back.
 
 Good to know:
 
-- CurseForge's personal access tokens (they start with `cfc_pat_`) don't work. The app needs an API key from console.curseforge.com.
-- Getting a pack's logo with a real CurseForge key hasn't been tested yet.
+- Scheduled modpack updates need a CurseForge API key from console.curseforge.com. Personal access tokens (starting `cfc_pat_`) don't work.
+- If the app doesn't know where a game keeps its worlds, choose the folder on the server's Backups tab, or it won't be updated.
+- Packs whose makers only allow downloads in a browser are updated on the Modpack tab.
+- A real scheduled modpack update hasn't been tested yet.

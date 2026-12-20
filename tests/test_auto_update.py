@@ -111,6 +111,7 @@ class Restarting(unittest.TestCase):
         for results, builds, works in (([None], ["2", "2"], True), ([None, None], ["1", "2"], True),
                                        ([no, None], ["2"], True), ([None, None], ["1", "1"], False), ([no, no], [], False)):
             with mock.patch.object(steamcmd, "check_free"), mock.patch.object(s, "process", return_value=None), \
+                    mock.patch.object(s, "backup_first"), \
                     mock.patch.object(s, "installed_build", side_effect=[{"build": b} for b in builds]), \
                     mock.patch.object(s, "update", side_effect=results) as update:
                 try:

@@ -112,6 +112,10 @@ scheduled task, so it works while the app is closed, but only while you're signe
 administrator, because services can't be stopped without that. Servers that were running are restarted. What happened is
 listed under **History** and in `update-history.txt`, next to your server list. Worlds are backed up first (see below).
 
+Modded Minecraft servers can be ticked too. On schedule they get their modpack's newest version from CurseForge, the same
+way as **Download and update** on the Modpack tab, with your extra mods put back. That needs a CurseForge API key. Packs
+whose makers only allow downloads in a browser are left for you to update on the Modpack tab.
+
 If a server hasn't been updated for a long time, Steam may no longer have the details SteamCMD needs (`state is 0x6`). The
 app then has it compare the files themselves instead. Don't delete a server's folder to get past this, as many games keep
 their worlds in it.
@@ -139,8 +143,8 @@ choose the folder on the Backups tab. For a game added by its Steam App ID, choo
 
 The **Backups and restarts** page sets:
 
-- **Back up before each game update.** On by default. If the backup fails, the server isn't updated. This covers updates
-  by hand, from the Game updates page and on its schedule.
+- **Backups before updates** always happen, before updates of a game, its mods or its modpack, by hand or on a schedule.
+  If the backup fails, the server isn't updated. A server that hasn't made a world yet has nothing to back up.
 - **How many to keep** of each server. Older ones are deleted.
 - **Every few hours** for running servers. This is done by the same background task as the Uptime Kuma page, so it also
   happens while the app is closed.
