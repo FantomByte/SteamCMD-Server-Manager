@@ -116,10 +116,12 @@ def stopping(server_id):
         pass
 
 
-def was_stopped(server_id, now=None):
+def was_stopped(server_id, now=None, started=0):
+    """Whether the app stopped it just now. A stop from before the program started was of an earlier run."""
     try:
         with open(_note(server_id)) as f:
-            return 0 <= (now or time.time()) - float(f.read()) < INTENDED
+            at = float(f.read())
+        return at >= started and 0 <= (now or time.time()) - at < INTENDED
     except (OSError, ValueError):
         return False
 
@@ -131,16 +133,19 @@ class CrashWatch:
     def __init__(self, send=send, clock=time.time):
         self.send, self.clock = send, clock
         self.up, self.crashes, self.down_since, self.looping = {}, {}, {}, set()
+        self.started = {}  # when each server's program started
 
     def see(self, server, snap):
         now, was = self.clock(), self.up.get(server.id)
         up = bool(snap["running"])
         self.up[server.id] = up
+        if up:
+            self.started[server.id] = snap.get("started", 0)
         if was is None or was == up:
             return
         if not up:
             service = snap.get("service")
-            if was_stopped(server.id, now) or (service and service["status"] == "stopped"):
+            if was_stopped(server.id, now, self.started.get(server.id, 0)) or (service and service["status"] == "stopped"):
                 return
             times = [t for t in self.crashes.get(server.id, []) if now - t < LOOP_TIME] + [now]
             self.crashes[server.id], self.down_since[server.id] = times, now

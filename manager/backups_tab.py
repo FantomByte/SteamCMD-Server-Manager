@@ -119,9 +119,18 @@ class BackupsTab(W.QWidget):
         if not path:
             return
         made = next(r[1] for r in self.rows if r[0] == path)
+        try:
+            gone = backups.left_out(path)
+        except backups.BackupError as e:
+            return W.QMessageBox.warning(self, "This backup can't be restored", str(e))
         running = self.page.snap and self.page.snap["running"]
         text = (f"The worlds are put back as they were at {made}. What's there now is backed up first, so you can go "
                 "back to it.")
+        if gone:
+            names = ", ".join(os.path.basename(p) for p in gone[:5]) + ("…" if len(gone) > 5 else "")
+            text += (f"\n\nThis backup isn't complete: {len(gone)} file(s) couldn't be read when it was made, because the game "
+                     f"had them open: {names}. They stay as they are now, so the world may not fit together. Choose another "
+                     "backup if you have one.")
         if running:
             text += f"\n\nThe server is stopped for this and started again afterwards. {self.page.who_is_on()}"
         if not self.win.ask("Restore this backup?", text, "Restore"):

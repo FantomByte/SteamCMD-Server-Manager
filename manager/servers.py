@@ -306,7 +306,14 @@ class Server:
         return [a.replace("{install_dir}", self.dir) for a in self.d.get("arguments", [])]
 
     def argument(self, name):
-        """The value the server's arguments give an option, as in -port=8211 or -port 8211, or None."""
+        """The value an option has when the server starts, as in -port=8211 or -port 8211, or None. A server that's run
+        through its start script only gets what's in there."""
+        if self.script:
+            try:
+                with open(self.script, encoding="utf-8", errors="replace") as f:
+                    return _script_option(f.read(), name)
+            except OSError:
+                return None
         args = self.arguments
         for i, a in enumerate(args):
             if a.lower() == name.lower() and i + 1 < len(args):
@@ -607,6 +614,7 @@ def game_for(games, entry):
 def make_server(game, entry):
     """A server from its game's definition and this PC's details about it (an entry in settings.json)."""
     d = {**game, "game": game["id"], "id": entry["id"], "name": entry.get("name") or game["name"],
+         "game_name": game["name"],
          "install_dir": entry["install_dir"], "start_script": entry.get("start_script") or ""}
     if entry.get("data_dir"):
         d["data_dir"] = entry["data_dir"]

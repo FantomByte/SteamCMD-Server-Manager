@@ -225,6 +225,23 @@ class Others(Case):
         self.assertEqual(new["arguments"], ["-port=8221"])
         self.assertEqual((c.command_line, reach.ports(c)), ("-port=8221", [(8221, 8221, "UDP")]))
 
+    def test_palworld_started_by_a_script(self):
+        self.put("first/PalServer.exe", "")
+        self.put("first/Start.bat", f'@echo off\nrem PalServer.exe\n"{self.dir}{os.sep}PalServer.exe" --RCONPort=8213 -players=8\n')
+        entry = {"id": "palworld", "game": "palworld", "name": "Pals", "install_dir": self.dir, "start_script": "Start.bat",
+                 "use_script": True}
+        s = self.server("palworld", entry)
+        new, c, _ = self.copy("palworld", entry, s)
+        self.assertNotIn("arguments", new)
+        self.assertIn('PalServer.exe" -port=8221 --RCONPort=8223 -players=8\n', self.get("copy/Start.bat"))
+        self.assertEqual(reach.ports(c), [(8221, 8221, "UDP")])
+        self.assertIn("--RCONPort=8213", self.get("first/Start.bat"))
+
+    def test_script_that_already_sets_the_port(self):
+        self.assertEqual(clone._set_port("PalServer.exe -port=9000 -x", "-port", 9010, ["PalServer"]), "PalServer.exe -port=9010 -x")
+        with self.assertRaisesRegex(clone.CloneError, "-port"):
+            clone._set_port("echo hello", "-port", 9010, ["PalServer"])
+
     def test_refusals(self):
         self.put("first/FactoryServer.exe", "")
         s = self.server("satisfactory", {"id": "satisfactory", "name": "S", "install_dir": self.dir})

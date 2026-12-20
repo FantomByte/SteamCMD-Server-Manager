@@ -9,3 +9,5 @@ update-history.txt
 art/
 build/
 dist/
+# What the tests leave behind when run from source.
+stopping/

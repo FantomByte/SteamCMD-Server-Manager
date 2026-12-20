@@ -90,7 +90,13 @@ class PlayersTab(W.QWidget):
         super().__init__()
         self.win, self.server, self.page, self.busy, self.names = win, server, page, False, None
         self.actions = remote.player_actions(server)
-        col = W.QVBoxLayout(self)
+        outer = W.QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = W.QScrollArea(widgetResizable=True, frameShape=W.QFrame.NoFrame)
+        outer.addWidget(scroll)
+        inside = W.QWidget()
+        scroll.setWidget(inside)
+        col = W.QVBoxLayout(inside)
         col.setContentsMargins(0, 12, 0, 0)
         if self.actions:
             box = W.QGroupBox("Online now")

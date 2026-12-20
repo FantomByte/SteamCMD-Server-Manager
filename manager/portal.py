@@ -77,8 +77,9 @@ class Sessions:
     def __init__(self, clock=time.time):
         self.clock, self.lock, self.open, self.failures = clock, threading.Lock(), {}, collections.defaultdict(list)
 
-    def blocked(self, address):
-        """Seconds until this address may try again, or 0."""
+    def claim(self, address):
+        """Seconds until this address may try a password again, or 0. When it may, the try counts as wrong right away, until
+        begin() takes it back: otherwise many guesses sent at the same moment would all get in before one is counted."""
         now = self.clock()
         with self.lock:
             for key in list(self.failures):
@@ -91,11 +92,8 @@ class Sessions:
                 return int(mine[0] + TRIES_TIME - now) + 1
             if len(everyone) >= ALL_TRIES:
                 return int(everyone[-ALL_TRIES] + TRIES_TIME - now) + 1
+            self.failures[address].append(now)
         return 0
-
-    def failed(self, address):
-        with self.lock:
-            self.failures[address].append(self.clock())
 
     def begin(self, address):
         token, now = secrets.token_urlsafe(32), self.clock()
@@ -200,7 +198,8 @@ class State:
         service = snap.get("service")
         controlled = bool(service)
         tracks = bool(s.player_api or s.log and (s.log.player_re or s.log.left_re))
-        out = {"id": s.id, "name": s.name, "game": s.d.get("name", ""), "color": (s.d.get("brand") or {}).get("color"),
+        out = {"id": s.id, "name": s.name, "game": s.d.get("game_name") or s.d.get("name", ""),
+               "color": (s.d.get("brand") or {}).get("color"),
                "state": snap["state"], "running": bool(snap["running"]), "installed": bool(snap.get("installed")),
                "uptime": round(time.time() - snap["started"]) if snap["running"] and snap.get("started") else None,
                "cpu": round(snap.get("cpu", 0), 1) if snap["running"] else None,
@@ -427,11 +426,10 @@ def make_web_server(state, sessions, p):
             except PortalError as e:
                 return self.send(400, {"error": str(e)})
             if path == "/api/login":
-                wait = sessions.blocked(address)
+                wait = sessions.claim(address)
                 if wait:
                     return self.send(429, {"error": f"Too many wrong passwords. Try again in {wait // 60 + 1} minutes."})
                 if not check_password(stored, body.get("password")):
-                    sessions.failed(address)
                     time.sleep(1)
                     return self.send(401, {"error": "That password isn't right."})
                 return self.send(200, {"ok": True}, headers={"Set-Cookie": self.cookie(sessions.begin(address), LONGEST)})

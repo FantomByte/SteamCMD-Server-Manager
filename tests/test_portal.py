@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from manager import backups, portal, services, settings  # noqa: E402
+from manager import backups, portal, servers, services, settings  # noqa: E402
 
 
 class FakeServer:
@@ -67,15 +67,30 @@ class Passwords(unittest.TestCase):
         now = [1000.0]
         s = portal.Sessions(lambda: now[0])
         for _ in range(portal.TRIES):
-            self.assertEqual(s.blocked("a"), 0)
-            s.failed("a")
-        self.assertGreater(s.blocked("a"), 0)
-        self.assertEqual(s.blocked("b"), 0)
+            self.assertEqual(s.claim("a"), 0)
+        self.assertGreater(s.claim("a"), 0)
+        self.assertEqual(s.claim("b"), 0)
         now[0] += portal.TRIES_TIME + 1
-        self.assertEqual(s.blocked("a"), 0)
+        self.assertEqual(s.claim("a"), 0)
+        s.begin("a")  # the right password takes its try back
         for i in range(portal.ALL_TRIES):
-            s.failed(f"address {i}")
-        self.assertGreater(s.blocked("someone new"), 0)
+            self.assertEqual(s.claim(f"address {i}"), 0)
+        self.assertGreater(s.claim("someone new"), 0)
+
+    def test_guesses_at_the_same_moment(self):
+        s, found = portal.Sessions(), []
+        threads = [threading.Thread(target=lambda: found.append(s.claim("a"))) for _ in range(40)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(found.count(0), portal.TRIES)
+
+    def test_shows_which_game_it_is(self):
+        games = servers.load_games()[0]
+        s = servers.make_server(games["valheim"], {"id": "v", "name": "Friday", "install_dir": tempfile.gettempdir()})
+        shown = portal.State().describe(s, snap(False))
+        self.assertEqual((shown["name"], shown["game"]), ("Friday", games["valheim"]["name"]))
 
     def test_origin(self):
         self.assertTrue(portal.same_origin({"Host": "pc:8770"}))

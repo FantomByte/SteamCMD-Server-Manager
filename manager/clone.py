@@ -122,6 +122,28 @@ def _set_option(text, option, value, program):
     raise CloneError(f"Couldn't find where the start script runs the server, to add {option} to it.")
 
 
+def _set_port(text, option, value, programs):
+    """The script with -option=value set. If it isn't there, it goes right after the program, before its other options."""
+    if _script_option(text, option):
+        return _set_option(text, option, str(value), None)
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if re.match(r"\s*(rem\b|::|@?echo\b)", line, re.I):
+            continue
+        for program in programs:
+            m = re.search(re.escape(program) + r'\.exe"?(?=\s|$)', line, re.I)
+            if m:
+                lines[i] = f"{line[:m.end()]} {option}={value}{line[m.end():]}"
+                return "\n".join(lines)
+    raise CloneError(f"Couldn't find where the start script runs the server, to give the copy its own port with {option}.")
+
+
+def _move_in_script(text, name, move_by):
+    """Some start scripts set a port that's also in the settings, as in --RCONPort=8213. It has to move too."""
+    return re.sub(rf'((?<!\S)--?{re.escape(name)}="?)(\d+)', lambda m: m.group(1) + str(int(m.group(2)) + move_by), text,
+                  flags=re.I)
+
+
 def _edit_script(path, change):
     with open(path, "rb") as f:
         raw = f.read()
@@ -144,6 +166,12 @@ def _script_value(game, folder, script, name):
     if not value or "%" in value:
         value = os.path.expandvars(fs["default" if text is None else "absent"])
     return os.path.normpath(value.replace("{$script}", os.path.splitext(script)[0]))
+
+
+def _programs(game):
+    """The names a start script can run the server by."""
+    return [os.path.splitext(re.split(r"[\\/]", p)[-1])[0] for p in (game.get("script_program"), game.get("launcher"),
+                                                                    game.get("executable")) if p]
 
 
 def _program(game):
@@ -405,10 +433,15 @@ def make_copy(game, server, entry, name, folder, move_by, world=True, report=lam
             value = _port(server, p)
             if not value:
                 continue
-            if p.get("argument"):
+            if p.get("argument") and copied.script:
+                _edit_script(copied.script, lambda t, p=p, v=value + move_by: _set_port(t, p["argument"], v, _programs(game)))
+            elif p.get("argument"):
                 new["arguments"] = _with_argument(new.get("arguments", game.get("arguments", [])), p["argument"], value + move_by)
             else:
                 changes.setdefault(p["setting"]["config"], {})[p["setting"]["field"]] = value + move_by
+                own = {os.path.normcase(os.path.abspath(f)) for f in copied.config(p["setting"]["config"]).files()}
+                if copied.script and _key(copied.script) not in own:  # otherwise the settings page changes it there
+                    _edit_script(copied.script, lambda t, p=p: _move_in_script(t, p["setting"]["field"], move_by))
         for n in s.get("name", []):
             changes.setdefault(n["config"], {})[n["field"]] = name
         for x in s.get("set", []):

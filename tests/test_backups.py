@@ -184,6 +184,21 @@ class Alerts(Case):
         with self.assertRaises(alerts.AlertError):
             alerts.save({**alerts.DEFAULT, "on": True, "url": "discord"})
 
+    def test_crash_soon_after_a_restart(self):
+        sent, now = [], [1000.0]
+        watch = alerts.CrashWatch(lambda *a: sent.append(a[0]), lambda: now[0])
+        s, down = FakeServer(self.dir), {"running": False, "service": None}
+        watch.see(s, {"running": True, "started": 500.0})
+        with mock.patch("time.time", return_value=now[0]):
+            alerts.stopping(s.id)
+        now[0] += 5
+        watch.see(s, down)  # stopped from the app
+        watch.see(s, {"running": True, "started": 1003.0})
+        self.assertEqual(sent, [])
+        now[0] += 60
+        watch.see(s, down)
+        self.assertEqual(sent, ["crash"])
+
     def test_crashes(self):
         sent, now = [], [1000.0]
         watch = alerts.CrashWatch(lambda *a: sent.append(a[0]), lambda: now[0])
@@ -308,6 +323,63 @@ class Background(Case):
             with self.assertRaises(status.services.ServiceError):
                 status.changing(lambda: settings.put("alerts", {"on": True}), lambda: settings.put("alerts", {"on": False}))
         self.assertFalse(alerts.plan()["on"])
+
+
+class Incomplete(Case):
+    """Files the game had partly locked when the backup was made."""
+
+    def setUp(self):
+        super().setUp()
+        self.worlds = os.path.join(self.dir, "server", "worlds")
+        os.makedirs(self.worlds)
+        for name, text in (("a.sav", "old a"), ("b.db", "old b, whole")):
+            self.write(name, text)
+        self.server = FakeServer(os.path.join(self.dir, "server"), [{"path": "worlds"}])
+
+    def write(self, name, text):
+        with open(os.path.join(self.worlds, name), "w") as f:
+            f.write(text)
+
+    def read(self, name):
+        with open(os.path.join(self.worlds, name)) as f:
+            return f.read()
+
+    def make(self):
+        real = backups.shutil.copyfile
+
+        def copy(source, target, **more):
+            if source.endswith("b.db"):
+                with open(target, "w") as f:
+                    f.write("old b")  # it got this far
+                raise PermissionError("locked")
+            return real(source, target, **more)
+        with mock.patch.object(backups.shutil, "copyfile", copy):
+            return backups.make(self.server, "by hand")
+
+    def test_no_cut_off_files(self):
+        path = self.make()
+        with zipfile.ZipFile(path) as z:
+            self.assertEqual(sorted(z.namelist()), ["0/a.sav", backups.MANIFEST])
+        self.assertEqual([os.path.basename(p) for p in backups.left_out(path)], ["b.db"])
+        self.assertEqual([n for n in os.listdir(os.path.dirname(path)) if not n.endswith(".zip")], [])
+        self.assertFalse(backups.unchanged(self.server, "by hand"))
+
+    def test_read_only_files(self):
+        full = os.path.join(self.worlds, "a.sav")
+        os.chmod(full, 0o444)
+        path = backups.make(self.server, "by hand")
+        os.chmod(full, 0o666)
+        self.assertEqual((backups.left_out(path), backups.contents(path)["files"]), ([], 2))
+
+    def test_restore_keeps_what_the_backup_lacks(self):
+        path, said = self.make(), []
+        with zipfile.ZipFile(path, "a") as z:
+            z.writestr("0/b.db", "old b")  # as 1.7.1 and earlier did
+        self.write("a.sav", "new a")
+        self.write("b.db", "new b, whole")
+        backups.restore(self.server, path, said.append)
+        self.assertEqual((self.read("a.sav"), self.read("b.db")), ("old a", "new b, whole"))
+        self.assertTrue(any("b.db isn't in this backup" in line for line in said))
 
 
 if __name__ == "__main__":

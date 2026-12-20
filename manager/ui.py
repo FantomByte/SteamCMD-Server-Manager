@@ -23,6 +23,7 @@ from .steamcmd_page import SteamCmdPage
 from .mods_page import ModsPage
 from .schedule_page import SchedulePage
 from .clone_dialog import CopyDialog
+from .flow import FlowLayout
 from .server_tabs import BuildBox, CommandBox, PlayersTab, ReachDialog, wants_players_tab
 from . import builds, remote
 from .portal_page import PortalPage
@@ -497,7 +498,7 @@ class ServerPage(W.QWidget):
         self.players = W.QLabel("", wordWrap=True, textFormat=QtCore.Qt.PlainText)
         pl.addWidget(self.players)
         col.addWidget(players)
-        row = W.QHBoxLayout()
+        row = FlowLayout()
         row.addWidget(W.QPushButton("Open server folder", clicked=lambda: open_path(self.server.dir)))
         row.addWidget(W.QPushButton("Open settings backups", clicked=self.open_backups))
         for item in self.server.d.get("folders", []):
@@ -510,7 +511,6 @@ class ServerPage(W.QWidget):
             row.addWidget(W.QPushButton("Edit start script", clicked=self.edit_script))
         if self.server.d.get("reach"):
             row.addWidget(W.QPushButton("Can players reach it?", clicked=lambda: ReachDialog(self.win, self.server).exec_()))
-        row.addStretch(1)
         row.addWidget(W.QPushButton("Make a copy…", clicked=lambda: self.win.copy_server(self.server)))
         row.addWidget(W.QPushButton("App settings…", clicked=lambda: self.win.edit_server(self.server)))
         row.addWidget(W.QPushButton("Remove from app", clicked=lambda: self.win.drop_server(self.server)))

@@ -97,6 +97,19 @@ def ask_to_save(server):
     return asked
 
 
+def _add(z, full, inside, spare):
+    """Puts a whole file in the zip, or raises OSError. It's copied first: a file that can only be read in part, because the
+    game has the rest locked, would otherwise leave a cut-off piece in the zip."""
+    try:
+        shutil.copyfile(full, spare)  # without its attributes: a read-only copy couldn't be removed
+        at = os.stat(full).st_mtime
+        os.utime(spare, (at, at))
+        z.write(spare, inside)
+    finally:
+        if os.path.exists(spare):
+            os.remove(spare)
+
+
 def make(server, reason, report=lambda _: None, protect=None):
     """Zips the server's world folders. Returns the zip's path. Files that can't be read, such as ones the game has open
     and locked, are left out and listed in the backup."""
@@ -122,7 +135,7 @@ def make(server, reason, report=lambda _: None, protect=None):
                         full = os.path.join(folder, f)
                         inside = f"{n}/" + os.path.relpath(full, top).replace(os.sep, "/")
                         try:
-                            z.write(full, inside)
+                            _add(z, full, inside, tmp + ".part")
                             count += 1
                         except (OSError, ValueError):
                             skipped.append(full)
@@ -198,9 +211,15 @@ def newest(server):
 
 def unchanged(server, reason):
     """Whether no world file has changed since the newest backup made for this reason. Then another would be the same."""
-    last = next((b["made"] for b in backups(server) if b["reason"] == reason), None)
-    if last is None:
+    found = next((b for b in backups(server) if b["reason"] == reason), None)
+    if found is None:
         return False
+    try:
+        if left_out(found["path"]):
+            return False  # another try may get everything
+    except BackupError:
+        return False
+    last = found["made"]
     newest_file = 0
     for top in folders(server):
         for folder, _, files in os.walk(top):
@@ -231,14 +250,20 @@ def contents(path):
         raise BackupError(f"{os.path.basename(path)} can't be read: {e}")
 
 
+def left_out(path):
+    """The files that couldn't be read when a backup was made, as full paths."""
+    return list(contents(path).get("skipped") or [])
+
+
 def restore(server, path, report=lambda _: None):
     """Puts a backup's folders back in place of the current ones. Call while the server is stopped. What's there now is
-    backed up first, so a restore can be undone."""
+    backed up first, so a restore can be undone. Files the backup couldn't get stay as they are now."""
     if server.process():
         raise BackupError("Stop the server before restoring a backup.")
     about = contents(path)
     if about.get("server") != server.id:
         raise BackupError(f"This backup is of {about.get('name') or 'another server'}, not {server.name}.")
+    skipped = {os.path.normcase(os.path.normpath(p)) for p in about.get("skipped") or []}
     if not missing(server):
         report("Backing up the current worlds first, so this can be undone…")
         make(server, "before restore", report, protect=path)
@@ -254,12 +279,21 @@ def restore(server, path, report=lambda _: None):
             for item in z.infolist():
                 if not item.filename.startswith(prefix) or item.is_dir():
                     continue
+                if os.path.normcase(os.path.normpath(os.path.join(target, item.filename[len(prefix):]))) in skipped:
+                    continue  # versions up to 1.7.1 could keep a cut-off piece of a file they couldn't read
                 inside = os.path.normpath(os.path.join(fresh, item.filename[len(prefix):]))
                 if os.path.commonpath([inside, fresh]) != fresh:
                     raise BackupError(f"{os.path.basename(path)} has a file that would land outside {target}.")
                 os.makedirs(os.path.dirname(inside), exist_ok=True)
                 with z.open(item) as src, open(inside, "wb") as dst:
                     shutil.copyfileobj(src, dst)
+            for p in about.get("skipped") or []:
+                p = os.path.normpath(p)
+                if os.path.normcase(p).startswith(os.path.normcase(target) + os.sep) and os.path.isfile(p):
+                    kept = os.path.join(fresh, os.path.relpath(p, target))
+                    os.makedirs(os.path.dirname(kept), exist_ok=True)
+                    shutil.copy2(p, kept)
+                    report(f"{os.path.basename(p)} isn't in this backup, so it stays as it is now.")
             if os.path.exists(target):
                 os.rename(target, aside)
             os.makedirs(os.path.dirname(target), exist_ok=True)
