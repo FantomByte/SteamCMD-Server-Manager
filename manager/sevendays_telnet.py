@@ -16,11 +16,17 @@ class SevenDaysTelnet:
         """True once the server confirms the command. False if telnet can't be used."""
         return self._session(command, self.ANSWERS[command], timeout)
 
+    def run(self, command):
+        """Runs any console command and returns what it printed, or None if telnet can't be used."""
+        out = []
+        ok = self._session(command, None, 2, out)
+        return "\n".join(out).strip() if ok else None
+
     def say(self, message):
         """Shows a message in the game's chat. False if telnet can't be used."""
         return self._session('say "' + message.replace('"', "'") + '"', None, 3)
 
-    def _session(self, command, answer, timeout):
+    def _session(self, command, answer, timeout, out=None):
         try:
             files = self.config.files()
             settings = self.config.load(files[0])[0] if files else {}
@@ -36,11 +42,29 @@ class SevenDaysTelnet:
                     return False
                 s.sendall(command.encode() + b"\r\n")
                 if answer is None:
-                    self._read(s, ("\n",), timeout)
+                    text = self._quiet(s, timeout) if out is not None else self._read(s, ("\n",), timeout)
+                    if out is not None:
+                        out += [line for line in text.replace("\r", "").split("\n") if line.strip()]
                     return True
                 return answer in self._read(s, (answer,), timeout)
         except (OSError, ConfigError, KeyError, TypeError, OverflowError):
             return False
+
+    @staticmethod
+    def _quiet(s, timeout):
+        """Everything received until the server has said nothing for a moment."""
+        raw = b""
+        s.settimeout(timeout)
+        while True:
+            try:
+                chunk = s.recv(4096)
+            except socket.timeout:
+                break
+            if not chunk:
+                break
+            raw += chunk
+            s.settimeout(0.7)
+        return raw.decode("utf-8", "replace")
 
     @staticmethod
     def _read(s, wanted, timeout):

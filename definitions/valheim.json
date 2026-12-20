@@ -2,6 +2,12 @@
   "id": "valheim",
   "name": "Valheim",
   "brand": {"app": 892970, "icon": "2f64c9a826e2c6cf3253fea4834c2e612db09143", "color": "#c79a3b"},
+  "reach": {"ports": [{"setting": {"config": "options", "field": "port"}, "default": 2456, "protocol": "UDP", "count": 3}], "steam": true, "steam_when": {"setting": {"config": "options", "field": "public"}, "values": ["1"]}},
+  "player_lists": [
+    {"id": "admins", "label": "Admins", "path": "{saves}\\adminlist.txt", "help": "Admins can use the in-game console to kick and ban. Steam IDs, one per line: the 17-digit number on a player's Steam profile page, such as 76561198000000000."},
+    {"id": "banned", "label": "Banned", "path": "{saves}\\bannedlist.txt", "help": "Steam IDs, one per line: the 17-digit number on a player's Steam profile page, such as 76561198000000000."},
+    {"id": "permitted", "label": "Allowed to join", "path": "{saves}\\permittedlist.txt", "help": "If this list isn't empty, only these players can join. Steam IDs, one per line: the 17-digit number on a player's Steam profile page, such as 76561198000000000."}
+  ],
   "saves": [{"setting": {"config": "options", "field": "savedir"}, "path": "%USERPROFILE%\\AppData\\LocalLow\\IronGate\\Valheim"}],
   "mods": {
     "tool": "package",

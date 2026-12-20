@@ -161,8 +161,9 @@ class ServerDialog(W.QDialog):
              "install_dir": self.folder.text()}
         if any(s.id != e["id"] and s.name.lower() == e["name"].lower() for s in self.win.servers):
             return W.QMessageBox.warning(self, "Choose another name", f"There's already a server called {e['name']}.")
-        if self.old.get("backup_folders"):
-            e["backup_folders"] = self.old["backup_folders"]  # chosen on the Backups tab
+        for key in ("backup_folders", "hold_build"):  # chosen on the Backups and Update tabs
+            if self.old.get(key):
+                e[key] = self.old[key]
         if self.data and self.data.text().strip() not in ("", self.game["data_dir"]["default"]):
             e["data_dir"] = os.path.normpath(self.data.text().strip())
         if self.program:

@@ -86,7 +86,7 @@ class UpdatesPage(W.QWidget):
         return [s for s in self.win.servers if auto_update.can_check(s)]
 
     def old(self):
-        return [s for s in self.servers() if auto_update.is_old(s, self.latest.get(s.id))]
+        return [s for s in self.servers() if auto_update.is_old(s, self.latest.get(s.id)) and not auto_update.is_held(s)]
 
     def begin(self):
         """Automatic checks, unless they're turned off."""
@@ -222,7 +222,9 @@ class UpdatesPage(W.QWidget):
         for s in self.servers():
             have, new = s.installed_build(), self.latest.get(s.id)
             branch = f" ({have['branch']})" if have and have["branch"] != "public" else ""
+            held = auto_update.is_held(s)
             state = ("Not installed through SteamCMD" if not have else "Looked after by Steam" if s.in_steam else
+                     f"Held at this build{' (update available)' if new and have['build'] != new else ''}" if held else
                      "" if not new else "Update available" if have["build"] != new else "Up to date")
             rows.append((s.id, s.name, have["build"] + branch if have and have["build"] else "", new or "", state,
                          bool(have) and not s.in_steam))

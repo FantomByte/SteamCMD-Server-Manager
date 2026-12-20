@@ -68,6 +68,15 @@ If a server hasn't been updated for a long time, Steam may no longer have the de
 app then has it compare the files themselves instead. Don't delete a server's folder to get past this, as many games keep
 their worlds in it.
 
+### Staying on a build, and going back
+
+Tick **Hold it at the installed build** on a server's Update tab to leave it out of the Game updates page and the schedule,
+for example while mods catch up with a new version. Before each update the app notes the build and its Steam depot
+manifests, so if an update breaks something, **Go back to the previous build** downloads exactly those files again with
+SteamCMD, puts them over the server's, and holds it there. Worlds are backed up first. Steam keeps old builds, but only lets
+accounts that may download the game have them; for most dedicated servers that includes the anonymous login the app uses.
+Files that only the newer build had are left in place.
+
 ## Backups
 
 Each server has a **Backups** tab. **Back up now** zips the server's worlds, and **Restore…** puts a backup back. What's there
@@ -123,6 +132,43 @@ so this works while the app is closed and when nobody is signed in. A server sto
 stopping its service isn't taken for a crash. One whose window you close yourself is. The address is kept in
 `settings.json`: treat it like a password.
 
+## Console
+
+Servers that can take commands get a command line under their log (or a **Console** tab):
+
+| Game | How | Needs |
+| --- | --- | --- |
+| Palworld | RCON | RCON on and an admin password, on the Settings tab |
+| V Rising | RCON | RCON on, on the Server settings tab |
+| 7 Days to Die | Telnet | Telnet on |
+| Satisfactory | Its API | The app connected on the In-game settings tab |
+| Terraria | Typed into its console | Not running as a service. Answers appear in the log. |
+
+The app only ever connects to RCON and telnet on this PC, as neither is encrypted. Don't forward their ports.
+
+## Players
+
+The **Players** tab shows who's online, with **Kick** and **Ban** for Palworld (through its REST API), 7 Days to Die and
+Terraria. It also edits the lists that games keep in text files, one Steam ID per line:
+
+- Valheim: admins, banned, and who's allowed to join
+- V Rising: admins and banned
+- Palworld: banned
+
+A copy of each list is kept with the settings backups before it's changed. Some games only read them when they start.
+
+## Can players reach it?
+
+The button on a server's Overview tab checks the most common reasons friends can't connect:
+
+1. Is the server listening on its ports?
+2. Does Windows Firewall let other computers in? **Allow in Windows Firewall** adds a rule for the server's program and
+   removes any Block rules Windows made for it.
+3. What's your public address? The app asks api.ipify.org.
+4. For Valheim, 7 Days to Die, V Rising and Space Engineers, when they're listed publicly: does Steam's server list see the
+   server at that address? If it does, the ports are open from the internet. For other games the app shows which ports to
+   forward on your router.
+
 ## Mods
 
 ![The Mods tab of a Valheim server, with one mod update available](docs/mods.png)
@@ -149,6 +195,13 @@ updated. Thunderstore doesn't publish checksums, so those downloads can't be che
 mods until their makers update them.
 
 TShock needs the .NET Runtime it was made for, and the app says which one if it's missing.
+
+### Sharing mods with players
+
+**Share with players** on the Mods tab gives players the same mods as the server. For Valheim and V Rising it makes an
+r2modman profile, as a code or a file, which r2modman and Thunderstore Mod Manager import with **Import profile**. Getting a
+code uploads the list of mods to Thunderstore. Mods' settings aren't included, because on a server they can hold passwords,
+and mods put there by hand can't be, because it isn't known where they came from. Every game also gets a list with links.
 
 ## Uptime Kuma
 
@@ -209,7 +262,12 @@ new one. The main parts:
 | `after_install` | What to tell the user once it's installed. |
 | `brand` | The Steam App ID and icon of the game itself, for its pictures, and its colour. |
 | `saves` | The folders that hold its worlds, for backups. Each has a `path`, and can take a `setting` (`config` and `field`) that overrides it, with `parent` to use the folder of a file. |
-| `announce` | How to warn players before a scheduled restart: `via` is `palworld_api`, `telnet`, `console` (with a `command`) or `rcon` (with the `config` and fields that hold RCON's settings, and a `command`). `{message}` is replaced by the text. |
+| `announce` | How to warn players before a scheduled restart: `via` `palworld_api` or `telnet`, or a `command` sent the same way as on the command line. `{message}` is replaced by the text. |
+| `commands` | The command line: `via` is `rcon`, `telnet`, `console` or `satisfactory_api`, with some `examples`. |
+| `rcon` | Where RCON's settings are: the `config`, and the fields that hold whether it's `enabled`, its `port` and `password`. |
+| `player_actions` | Commands for Kick and Ban, with `{name}`. Not needed when the game has a player API. |
+| `player_lists` | Lists of players kept in text files: `id`, `label`, `path` (`{saves}` is the usual save folder), `help`, and a `pattern` for each line. |
+| `reach` | What "Can players reach it?" checks: `ports` (each with a `setting` or `default`, `count`, `protocol`, `offset`, and `when`), whether `steam` lists it (and `steam_when` a setting has one of some `values`), and a `note`. |
 | `mods` | The Mods tab: the `tool` that loads mods and where it comes from, and the folder to `list`. `valheim.json` is the example for tools that are unpacked over the server. |
 | `launcher` | Program that starts `executable`, if the game has a separate one. |
 | `branches` | Steam versions to offer on the Update tab. |

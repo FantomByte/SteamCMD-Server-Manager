@@ -2,8 +2,15 @@
   "id": "v_rising",
   "name": "V Rising",
   "brand": {"app": 1604030, "icon": "d18204000a839feb84393b3d860c17cd4a4b269c", "color": "#b0203a"},
+  "reach": {"ports": [{"setting": {"config": "host", "field": "Port"}, "default": 9876, "protocol": "UDP"}, {"setting": {"config": "host", "field": "QueryPort"}, "default": 9877, "protocol": "UDP"}], "steam": true, "steam_when": {"setting": {"config": "host", "field": "ListOnSteam"}, "values": ["True", "true", "1"]}},
+  "player_lists": [
+    {"id": "admins", "label": "Admins", "path": "{$data}\\Settings\\adminlist.txt", "pattern": "\\d{17}", "help": "Admins can use the in-game console after typing adminauth. Steam IDs, one per line: the 17-digit number on a player's Steam profile page, such as 76561198000000000."},
+    {"id": "banned", "label": "Banned", "path": "{$data}\\Settings\\banlist.txt", "pattern": "\\d{17}", "help": "Steam IDs, one per line: the 17-digit number on a player's Steam profile page, such as 76561198000000000."}
+  ],
   "saves": [{"path": "{$data}\\Saves"}],
-  "announce": {"via": "rcon", "config": "host", "enabled": "Rcon.Enabled", "port": "Rcon.Port", "password": "Rcon.Password", "command": "announce {message}"},
+  "announce": {"command": "announce {message}"},
+  "rcon": {"config": "host", "enabled": "Rcon.Enabled", "port": "Rcon.Port", "password": "Rcon.Password"},
+  "commands": {"via": "rcon", "examples": ["announce Hello", "announcerestart 5"]},
   "mods": {
     "tool": "package",
     "name": "BepInEx",

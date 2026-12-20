@@ -253,6 +253,17 @@ def _firewall(op):
               "protocol=TCP", f"localport={int(op['port'])}", f"remoteip={op['from']}"])
 
 
+def _allow_program(op):
+    """Lets other computers reach a game server's program, replacing any rules Windows made for it (such as Block rules
+    from clicking Cancel on its prompt)."""
+    try:
+        _run(["netsh", "advfirewall", "firewall", "delete", "rule", "name=all", "dir=in", f"program={op['program']}"])
+    except ServiceError:
+        pass  # there weren't any
+    _run(["netsh", "advfirewall", "firewall", "add", "rule", f"name={op['name']}", "dir=in", "action=allow",
+          f"program={op['program']}", "enable=yes", "profile=any"])
+
+
 def perform(ops):
     """Runs with administrator rights."""
     for op in ops:
@@ -275,6 +286,8 @@ def perform(ops):
             _schedule(op)
         elif kind == "firewall":
             _firewall(op)
+        elif kind == "allow_program":
+            _allow_program(op)
         elif kind == "unschedule":
             _unschedule(name)
         elif kind == "remove":

@@ -15,6 +15,7 @@ class PalworldApi:
         self.config = config
         self.next_poll = 0
         self.result = ([], None)
+        self.ids = {}  # name: user id, for kicking and banning
 
     def _settings(self):
         files = self.config.files()
@@ -56,7 +57,9 @@ class PalworldApi:
             if not settings.get("AdminPassword"):
                 return [], "To see who's online, set an admin password on the Settings tab."
             found = json.loads(self._call("GET", "players", settings, 3))["players"]
-            return [p.get("name") or p.get("accountName") or "Unnamed player" for p in found], None
+            names = [p.get("name") or p.get("accountName") or "Unnamed player" for p in found]
+            self.ids = {n: p.get("userId") for n, p in zip(names, found) if p.get("userId")}
+            return names, None
         except (OSError, http.client.HTTPException, ConfigError, ValueError, KeyError, TypeError, AttributeError) as e:
             return [], f"The player list isn't available right now: {e}"
 
@@ -70,6 +73,21 @@ class PalworldApi:
         except (OSError, http.client.HTTPException, ConfigError, ValueError, KeyError, TypeError):
             pass
         return False
+
+    def kick(self, name, message="You were kicked from the server."):
+        self._about(name, "kick", message)
+
+    def ban(self, name, message="You were banned from the server."):
+        self._about(name, "ban", message)
+
+    def unban(self, user_id):
+        self._call("POST", "unban", self._settings(), 10, {"userid": user_id})
+
+    def _about(self, name, what, message):
+        user = self.ids.get(name)
+        if not user:
+            raise ConfigError(f"{name} isn't online any more, or the server didn't say who they are.")
+        self._call("POST", what, self._settings(), 10, {"userid": user, "message": message})
 
     def announce(self, message):
         """Shows a message to everyone in the game. False if the API can't be used."""

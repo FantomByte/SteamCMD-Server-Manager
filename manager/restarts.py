@@ -11,7 +11,7 @@ import sys
 import time
 from xml.sax.saxutils import escape
 
-from . import alerts, auto_update, backups, paths, rcon, services, settings
+from . import alerts, auto_update, backups, paths, remote, services, settings
 from .servers import load_games, load_servers
 
 DEFAULT = {"on": False, "day": None, "times": ["05:00"], "servers": [], "warn": [15, 5, 1],
@@ -25,33 +25,16 @@ def can_warn(server):
 
 def announce(server, message):
     """Shows a message to the players. True if it went out. Never raises."""
-    how = server.d.get("announce") or {}
-    try:
-        if how.get("via") == "palworld_api" and server.player_api:
-            return server.player_api.announce(message)
-        if how.get("via") == "telnet" and server.telnet:
-            return server.telnet.say(message)
-        if how.get("via") == "console":
-            p = server.process()
-            return bool(p) and services.run_typing(p.pid, how["command"].format(message=message))
-        if how.get("via") == "rcon":
-            values = server.config(how["config"])
-            found = values.load(values.files()[0])[0]
-            if not found.get(how["enabled"]):
-                return False
-            rcon.command(found.get(how["port"]) or how.get("default_port", 25575), found.get(how["password"]),
-                         how["command"].format(message=message))
-            return True
-    except Exception:
-        return False
-    return False
+    return remote.say(server, message)
 
 
 def warning_note(server):
     """For the page: whether players can be warned, and what that needs."""
+    if not can_warn(server):
+        return "Can't be sent messages"
+    via = (server.d.get("announce") or {}).get("via") or remote.how(server)
     return {"palworld_api": "Yes, if its REST API is on", "telnet": "Yes, if telnet is on", "rcon": "Yes, if RCON is on",
-            "console": "Yes, unless it runs as a service"}.get((server.d.get("announce") or {}).get("via"),
-                                                              "Can't be sent messages")
+            "console": "Yes, unless it runs as a service"}.get(via, "Yes")
 
 
 def warning_text(plan, minutes):

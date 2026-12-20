@@ -22,6 +22,8 @@ from .servers import BASE, ServerError, game_for, load_games, load_servers, make
 from .steamcmd_page import SteamCmdPage
 from .mods_page import ModsPage
 from .schedule_page import SchedulePage
+from .server_tabs import BuildBox, CommandBox, PlayersTab, ReachDialog, wants_players_tab
+from . import builds, remote
 from .status_page import StatusPage
 from .update_dialog import UpdateButton
 from .updates_page import UpdatesPage
@@ -429,8 +431,18 @@ class ServerPage(W.QWidget):
         self.api_page = ApiPage(window, server) if server.api else None
         if self.api_page:
             self.tabs.addTab(self.api_page, "In-game settings")
+        self.command_box = CommandBox(server, self, tall=not server.log) if remote.can_command(server) else None
         if server.log:
             self.tabs.addTab(self._log(), "Log")
+        elif self.command_box:
+            console = W.QWidget()
+            inner = W.QVBoxLayout(console)
+            inner.setContentsMargins(0, 12, 0, 0)
+            inner.addWidget(self.command_box)
+            self.tabs.addTab(console, "Console")
+        self.players_tab = PlayersTab(window, server, self) if wants_players_tab(server) else None
+        if self.players_tab:
+            self.tabs.addTab(self.players_tab, "Players")
         self.mods_page = ModsPage(window, server, self) if server.d.get("mods") else None
         if self.mods_page:
             self.tabs.addTab(self.mods_page, "Mods")
@@ -491,6 +503,8 @@ class ServerPage(W.QWidget):
             row.addWidget(W.QPushButton(item["label"], clicked=lambda _, p=path: open_path(p)))
         if self.server.d.get("edit_script"):
             row.addWidget(W.QPushButton("Edit start script", clicked=self.edit_script))
+        if self.server.d.get("reach"):
+            row.addWidget(W.QPushButton("Can players reach it?", clicked=lambda: ReachDialog(self.win, self.server).exec_()))
         row.addStretch(1)
         row.addWidget(W.QPushButton("App settings…", clicked=lambda: self.win.edit_server(self.server)))
         row.addWidget(W.QPushButton("Remove from app", clicked=lambda: self.win.drop_server(self.server)))
@@ -577,6 +591,8 @@ class ServerPage(W.QWidget):
         col.addWidget(self.log_view, 1)
         if self.server.d["log"].get("note"):
             col.addWidget(W.QLabel(self.server.d["log"]["note"], objectName="muted"))
+        if self.command_box:
+            col.addWidget(self.command_box)
         self.log_page = page
         return page
 
@@ -723,6 +739,8 @@ class ServerPage(W.QWidget):
         row.addWidget(self.validate)
         row.addStretch(1)
         col.addLayout(row)
+        self.build_box = BuildBox(self.win, self.server, self)
+        col.addWidget(self.build_box)
         self.update_out = W.QPlainTextEdit(readOnly=True, objectName="mono",
                                            placeholderText="SteamCMD's output appears here, mostly once it finishes.")
         col.addWidget(self.update_out, 1)
@@ -738,6 +756,11 @@ class ServerPage(W.QWidget):
                 "Update it with SteamCMD?", "This server is in a Steam library. If you installed it with Steam, update it "
                 "there instead, or Steam may lose track of it.", "Update with SteamCMD"):
             return
+        if auto_update.is_held(self.server):
+            if not self.win.ask("Stop holding it?", f"{self.server.name} is held at build {builds.held(self.server)}. "
+                                "Updating lets it go, so it's updated as usual from then on.", "Let it go and continue"):
+                return
+            builds.hold(self.server, False)
         branch = self.branch.currentData() if self.branch else None
         now = self.snap["build"] and self.snap["build"]["branch"]
         if branch and now and branch != now:
@@ -873,6 +896,10 @@ class ServerPage(W.QWidget):
         if self.mods_page and (self.mods_page.isVisible() or not self.win.job):
             self.mods_page.refresh()
         self.backups_tab.buttons()
+        if self.command_box:
+            self.command_box.buttons()
+        if self.players_tab:
+            self.players_tab.refresh(snap)
         if self.server.d.get("steam_app_id"):
             b = snap["build"]
             when = datetime.datetime.fromtimestamp(b["updated"]).strftime("%d %B %Y, %H:%M") if b else ""
@@ -883,8 +910,11 @@ class ServerPage(W.QWidget):
                 self.branch_set = True
             branch = f" ({self.branch.itemText(self.branch.findData(b['branch']))})" if self.branch and b else ""
             old = auto_update.is_old(self.server, self.win.updates_page.latest.get(self.server.id))
+            held = auto_update.is_held(self.server)
             self.build.setText((f"Installed build {b['build']}{branch}, updated {when}" if b else
-                                "Not installed through SteamCMD") + ("  ·  Update available" if old else ""))
+                                "Not installed through SteamCMD") + ("  ·  Held at this build" if held else "") +
+                               ("  ·  Update available" if old else ""))
+            self.build_box.refresh()
             self.tabs.setTabText(self.tabs.count() - 1, "Update available" if old else "Update")
             self.update_b.setEnabled(not self.win.job and not self.win.download)
         self.show_log()
@@ -1125,7 +1155,8 @@ class Window(W.QMainWindow):
         self.add_page.refresh()
 
     def unsaved(self):
-        return any(f.changes() for p in self.pages.values() for f in p.forms + [p.api_page] if f)
+        return any(f.changes() for p in self.pages.values() for f in p.forms + [p.api_page] if f) or any(
+            p.players_tab and p.players_tab.unsaved() for p in self.pages.values())
 
     def closeEvent(self, event):
         if self.job or self.download:

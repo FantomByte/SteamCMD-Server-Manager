@@ -1,25 +1,30 @@
-**Backups**
+**Console**
 
-Each server has a new **Backups** tab, to back up its worlds and restore them. Worlds are now backed up before every game
-update, and the update doesn't go ahead if that fails. On the new **Backups and restarts** page, choose how many to keep, have
-running servers backed up every few hours, and have each backup copied to another drive or a network share as well. A restore
-backs up what's there first, so it can be undone.
+Send commands to Palworld, V Rising, 7 Days to Die, Satisfactory and Terraria servers from the app, through RCON, telnet,
+the server's API or its console.
 
-The app knows where each game keeps its worlds. If yours are somewhere else, choose the folder on the Backups tab.
+**Players**
 
-**Scheduled restarts**
+A new **Players** tab shows who's online, with Kick and Ban for Palworld, 7 Days to Die and Terraria, and edits the admin,
+ban and allow lists of Valheim, V Rising and Palworld.
 
-Restart servers at set times, such as every day at 04:00. Players are warned in the game beforehand, by default 15, 5 and 1
-minutes before, where the game allows it: Palworld, 7 Days to Die, V Rising and Terraria. Worlds are backed up while the
-server is stopped.
+**Can players reach it?**
 
-**Alerts**
+A button on the Overview tab checks whether the server is listening, whether Windows Firewall lets players in (with a button
+to allow it), your public address, and for Valheim, 7 Days to Die, V Rising and Space Engineers whether Steam's server list
+can see it from the internet.
 
-Get a message on Discord, Gotify, ntfy or any address that takes JSON when a server crashes, keeps crashing or comes back,
-and when a scheduled update, restart or backup succeeds or fails. Crashes are noticed while the app is closed too, by the
-same background task as the Uptime Kuma page.
+**Staying on a build, and going back**
 
-**To update from 1.4.0,** click the button at the bottom left of the app. If it doesn't find this version, download
+Hold a server at its build so it isn't updated, or go back to the build it had before the last update when an update breaks
+mods. Worlds are backed up first.
+
+**Sharing mods with players**
+
+**Share with players** on the Mods tab makes an r2modman profile code or file for Valheim and V Rising, so players can get the
+server's mods in one step, and a list with links for every game.
+
+**To update from 1.5.0,** click the button at the bottom left of the app. If it doesn't find this version, download
 `SteamCMD-Server-Manager.exe` below and replace your copy. Your servers and settings are kept.
 
 The app isn't code-signed, so Windows may warn about it the first time. To open it anyway, click **More info**, then

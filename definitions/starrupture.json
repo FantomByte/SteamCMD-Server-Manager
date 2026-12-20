@@ -2,6 +2,7 @@
   "id": "starrupture",
   "name": "StarRupture",
   "brand": {"app": 1631270, "icon": "470e6b7296035ca798311e38232d938736674aba", "color": "#e2572b"},
+  "reach": {"ports": [{"setting": {"config": "options", "field": "Port"}, "default": 7777, "protocol": "TCP and UDP"}, {"setting": {"config": "options", "field": "QueryPort"}, "default": 27015, "protocol": "UDP"}]},
   "saves": [{"path": "StarRupture\\Saved\\SaveGames"}],
   "mods": {
     "tool": "package",

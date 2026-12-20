@@ -1,4 +1,4 @@
-"""A minimal Source RCON client, enough to send one command. Used for V Rising's announcements."""
+"""A minimal Source RCON client, enough to send one command and read its answer."""
 import socket
 import struct
 

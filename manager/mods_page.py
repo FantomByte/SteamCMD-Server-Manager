@@ -4,6 +4,7 @@ import os
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 
 from . import mods, modtools, settings, ue4ss
+from .server_tabs import ShareDialog
 
 SITES = {"thunderstore": "Thunderstore", "ficsit": "ficsit.app"}
 
@@ -66,6 +67,9 @@ class ModsPage(W.QWidget):
         if self.site:
             row.addWidget(W.QPushButton(f"Browse {SITES[self.site]}", clicked=lambda: self.open_url(self.spec["site"])))
         row.addStretch(1)
+        self.share_b = W.QPushButton("Share with players…", clicked=lambda: ShareDialog(self.win, self.server).exec_())
+        self.share_b.setVisible(bool(self.site))
+        row.addWidget(self.share_b)
         self.table = W.QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["Mod", "Version", "Update"])
         self.table.setSelectionBehavior(W.QTableWidget.SelectRows)
@@ -142,6 +146,7 @@ class ModsPage(W.QWidget):
             self.turn_b.setEnabled(free and stopped and self.state["installed"])
             self.turn_b.setToolTip("" if stopped else "Stop the server first.")
         self.check_b.setEnabled(free)
+        self.share_b.setEnabled(bool(self.rows) or bool(self.tool and self.state["installed"]))
         self.add_b.setEnabled(free and self.state["installed"] and bool(self.link.text().strip()))
         self.update_b.setEnabled(free and bool(self.newer))
         self.remove_b.setEnabled(free and stopped and bool(self.table.selectedItems()))

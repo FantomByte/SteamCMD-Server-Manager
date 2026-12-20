@@ -2,6 +2,9 @@
   "id": "7_days_to_die",
   "name": "7 Days to Die",
   "brand": {"app": 251570, "icon": "f6515dd177b2992aebcb563151fbe836a600f364", "color": "#c8102e"},
+  "reach": {"ports": [{"setting": {"config": "settings", "field": "ServerPort"}, "default": 26900, "protocol": "TCP and UDP"}, {"setting": {"config": "settings", "field": "ServerPort"}, "default": 26900, "protocol": "UDP", "offset": 1, "count": 3}], "steam": true, "steam_when": {"setting": {"config": "settings", "field": "ServerVisibility"}, "values": ["2"]}},
+  "commands": {"via": "telnet", "examples": ["help", "listplayers", "saveworld", "say \"Hello\""]},
+  "player_actions": {"kick": "kick \"{name}\"", "ban": "ban add \"{name}\" 10 years"},
   "saves": [{"path": "%APPDATA%\\7DaysToDie\\Saves"}],
   "announce": {"via": "telnet"},
   "mods": {

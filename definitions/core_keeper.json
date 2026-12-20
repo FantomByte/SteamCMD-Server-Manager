@@ -2,6 +2,7 @@
   "id": "core_keeper",
   "name": "Core Keeper",
   "brand": {"app": 1621690, "icon": "53517a1b2eb22e22ac4a1f71c814209f1b84c063", "color": "#e08a2e"},
+  "reach": {"note": "Core Keeper connects players through Steam with the Game ID, so no ports need forwarding, unless you set a port in its settings."},
   "saves": [{"setting": {"config": "options", "field": "datapath"}, "path": "%USERPROFILE%\\AppData\\LocalLow\\Pugstorm\\Core Keeper\\DedicatedServer"}],
   "mods": {
     "list": "CoreKeeperServer_Data\\StreamingAssets\\Mods",

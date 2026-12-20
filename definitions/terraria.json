@@ -2,6 +2,9 @@
   "id": "terraria",
   "name": "Terraria",
   "brand": {"app": 105600, "icon": "858961e95fbf869f136e1770d586e0caefd4cfac", "color": "#4aa54a"},
+  "reach": {"ports": [{"setting": {"config": "settings", "field": "port"}, "default": 7777, "protocol": "TCP"}]},
+  "commands": {"via": "console", "examples": ["help", "playing", "save", "say Hello"]},
+  "player_actions": {"kick": "kick {name}", "ban": "ban {name}"},
   "saves": [{"setting": {"config": "settings", "field": "world"}, "parent": true, "path": "%USERPROFILE%\\Documents\\My Games\\Terraria\\Worlds"}],
   "announce": {"via": "console", "command": "say {message}"},
   "mods": {

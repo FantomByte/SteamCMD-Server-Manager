@@ -10,7 +10,7 @@ import sys
 import time
 from xml.sax.saxutils import escape
 
-from . import alerts, mods as server_mods, paths, services, settings, steamcmd
+from . import alerts, builds, mods as server_mods, paths, services, settings, steamcmd
 from .servers import ServerError, load_games, load_servers
 
 HISTORY = os.path.join(paths.DATA, "update-history.txt")
@@ -34,6 +34,10 @@ def latest(servers):
     found = steamcmd.latest_builds(steamcmd.find(), sorted({int(s.d["steam_app_id"]) for s in wanted}))
     out = {s.id: found.get(int(s.d["steam_app_id"]), {}).get(installed[s.id]["branch"]) for s in wanted}
     return {k: v for k, v in out.items() if v}
+
+
+def is_held(server):
+    return bool(builds.held(server))
 
 
 def is_old(server, newest):
@@ -193,6 +197,9 @@ def run_scheduled():
         for e in errors:
             record(e)
         waiting = [s for s in servers if s.id in plan["servers"] and can_check(s) and not s.in_steam]
+        for s in [s for s in waiting if is_held(s)]:
+            record(f"{s.name}: held at build {builds.held(s)}, so not updated.")
+        waiting = [s for s in waiting if not is_held(s)]
         newest = _patiently(lambda: latest(waiting), STEAM_WAIT)
     except Exception as e:
         record(f"Couldn't check for updates. {e}")

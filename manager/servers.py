@@ -12,7 +12,7 @@ import time
 
 import psutil
 
-from . import alerts, backups, other, paths, services, settings, steamcmd
+from . import alerts, backups, builds, other, paths, services, settings, steamcmd
 from .configs import ConfigError, ConfigFile, get_path
 from .palworld_api import PalworldApi
 from .satisfactory_api import SatisfactoryApi
@@ -449,6 +449,7 @@ class Server:
 
         def work():
             self.backup_first(report)
+            builds.note(self)  # so it can go back to this build
             try:
                 self.update(exe, validate, report, branch)
                 again = not arrived()
@@ -463,7 +464,7 @@ class Server:
                 raise ServerError("SteamCMD finished, but the server is still on the old build.")
         self.while_stopped(work, report)
 
-    def backup_first(self, report):
+    def backup_first(self, report, reason="before update"):
         """Backs up the worlds before an update, unless that's turned off. Not updating is better than losing a world."""
         if not backups.plan()["before_update"]:
             return
@@ -471,11 +472,11 @@ class Server:
         if problem:
             report(f"Not backed up first: {problem}")
             return
-        if backups.unchanged(self, "before update"):
+        if backups.unchanged(self, reason):
             report("Not backed up again: nothing has changed since the last backup before an update.")
             return  # e.g. tried again while SteamCMD was busy
         try:
-            backups.make(self, "before update", report)
+            backups.make(self, reason, report)
         except Exception as e:
             raise ServerError(f"Not updated, because the worlds couldn't be backed up first. {e} To update anyway, turn "
                               "off backups before updates on the Backups and restarts page.")
