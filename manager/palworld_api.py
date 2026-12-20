@@ -20,13 +20,15 @@ class PalworldApi:
         files = self.config.files()
         return self.config.load(files[0])[0] if files else {}
 
-    def _call(self, method, name, settings, timeout):
+    def _call(self, method, name, settings, timeout, body=None):
         # Only ever this PC: the password would otherwise cross the network unencrypted.
         conn = http.client.HTTPConnection("127.0.0.1", int(settings["RESTAPIPort"]), timeout=timeout)
         login = base64.b64encode(f"admin:{settings['AdminPassword']}".encode()).decode()
         try:
-            conn.request(method, "/v1/api/" + name, headers={"Authorization": "Basic " + login,
-                                                             "Accept": "application/json"})
+            headers = {"Authorization": "Basic " + login, "Accept": "application/json"}
+            if body is not None:
+                body, headers["Content-Type"] = json.dumps(body).encode("utf-8"), "application/json"
+            conn.request(method, "/v1/api/" + name, body=body, headers=headers)
             response = conn.getresponse()
             body = response.read()
         finally:
@@ -64,6 +66,17 @@ class PalworldApi:
             settings = self._settings()
             if settings.get("RESTAPIEnabled") and settings.get("AdminPassword"):
                 self._call("POST", "save", settings, 30)
+                return True
+        except (OSError, http.client.HTTPException, ConfigError, ValueError, KeyError, TypeError):
+            pass
+        return False
+
+    def announce(self, message):
+        """Shows a message to everyone in the game. False if the API can't be used."""
+        try:
+            settings = self._settings()
+            if settings.get("RESTAPIEnabled") and settings.get("AdminPassword"):
+                self._call("POST", "announce", settings, 10, {"message": message})
                 return True
         except (OSError, http.client.HTTPException, ConfigError, ValueError, KeyError, TypeError):
             pass

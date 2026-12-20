@@ -2,6 +2,8 @@
   "id": "7_days_to_die",
   "name": "7 Days to Die",
   "brand": {"app": 251570, "icon": "f6515dd177b2992aebcb563151fbe836a600f364", "color": "#c8102e"},
+  "saves": [{"path": "%APPDATA%\\7DaysToDie\\Saves"}],
+  "announce": {"via": "telnet"},
   "mods": {
     "list": "Mods",
     "format": "7dtd",

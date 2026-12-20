@@ -2,6 +2,8 @@
   "id": "v_rising",
   "name": "V Rising",
   "brand": {"app": 1604030, "icon": "d18204000a839feb84393b3d860c17cd4a4b269c", "color": "#b0203a"},
+  "saves": [{"path": "{$data}\\Saves"}],
+  "announce": {"via": "rcon", "config": "host", "enabled": "Rcon.Enabled", "port": "Rcon.Port", "password": "Rcon.Password", "command": "announce {message}"},
   "mods": {
     "tool": "package",
     "name": "BepInEx",

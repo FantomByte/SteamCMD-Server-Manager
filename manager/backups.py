@@ -1,0 +1,264 @@
+"""Backups of servers' worlds: before updates, at scheduled restarts, every few hours, or by hand. Each backup is a zip in
+world-backups next to the server list, and can be copied to another folder too, such as another drive or a network share.
+
+Where a game keeps its worlds comes from its definition's "saves". Someone can choose other folders for a server, which
+is kept in its entry in settings.json as "backup_folders"."""
+import datetime
+import json
+import os
+import re
+import shutil
+import time
+import zipfile
+
+from . import paths, settings
+
+ROOT = os.path.join(paths.DATA, "world-backups")
+DEFAULT = {"keep": 10, "before_update": True, "every_hours": 0, "copy_to": ""}
+MANIFEST = "backup.json"
+SAVE_WAIT = 5  # seconds for a server to write its world after being asked to save
+
+
+class BackupError(Exception):
+    pass
+
+
+def plan():
+    saved = settings.get("world_backups")
+    return {**DEFAULT, **(saved if isinstance(saved, dict) else {})}
+
+
+def save_plan(new):
+    if new["copy_to"] and not os.path.isdir(new["copy_to"]):
+        raise BackupError(f"The folder {new['copy_to']} isn't there. Choose a folder that exists, or leave it empty.")
+    settings.put("world_backups", {**plan(), **new, "keep": max(1, int(new.get("keep", 10)))})
+
+
+# ---- which folders ----
+def usual_folders(server):
+    """The folders the game's definition says hold its worlds, filled in for this server."""
+    found = []
+    for spec in server.d.get("saves", []):
+        value = server._setting(spec["setting"]) if spec.get("setting") else None
+        if isinstance(value, str) and value.strip():
+            value = os.path.expandvars(value.strip().strip('"'))
+            if spec.get("parent"):
+                value = os.path.dirname(value)
+        else:
+            value = os.path.expandvars(spec["path"])
+        if value:
+            found.append(os.path.normpath(os.path.join(server.dir, value)))
+    return list(dict.fromkeys(found))
+
+
+def folders(server):
+    """What's backed up: the folders chosen for this server, or else the game's usual ones."""
+    chosen = server.d.get("backup_folders")
+    if isinstance(chosen, list) and chosen:
+        return [os.path.normpath(os.path.join(server.dir, os.path.expandvars(p))) for p in chosen]
+    return usual_folders(server)
+
+
+def missing(server):
+    """Why this server can't be backed up yet, or ""."""
+    where = folders(server)
+    if not where:
+        return "The app doesn't know where this game keeps its worlds. Choose the folder on the Backups tab."
+    gone = [p for p in where if not os.path.isdir(p)]
+    if gone:
+        return (f"The save folder {gone[0]} isn't there. If the server hasn't run yet, start it once. Otherwise choose the "
+                "right folder on the Backups tab.")
+    return ""
+
+
+# ---- making them ----
+def folder_of(server, root=None):
+    return os.path.join(root or ROOT, re.sub(r'[\\/:*?"<>|]', "_", server.id))
+
+
+def ask_to_save(server):
+    """Best effort for a running server, so its files on disk are recent. Returns whether it was asked."""
+    asked = False
+    if server.player_api:
+        asked = server.player_api.save_world()
+    elif server.telnet:
+        asked = server.telnet.send("saveworld")
+    elif server.console:
+        from . import services
+        p = server.process()
+        asked = bool(p) and services.run_typing(p.pid, server.console["save"])
+    if asked:
+        time.sleep(SAVE_WAIT)
+    return asked
+
+
+def make(server, reason, report=lambda _: None, protect=None):
+    """Zips the server's world folders. Returns the zip's path. Files that can't be read, such as ones the game has open
+    and locked, are left out and listed in the backup."""
+    problem = missing(server)
+    if problem:
+        raise BackupError(problem)
+    if server.process() and ask_to_save(server):
+        report("Asked the server to save first.")
+    where = folders(server)
+    now = datetime.datetime.now()
+    target = folder_of(server)
+    os.makedirs(target, exist_ok=True)
+    name = f"{now:%Y-%m-%d %H-%M-%S} {reason}.zip"
+    path, tmp = os.path.join(target, name), os.path.join(target, name + ".tmp")
+    skipped, count = [], 0
+    report(f"Backing up {', '.join(where)}…")
+    try:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
+            for n, top in enumerate(where):
+                for folder, dirs, files in os.walk(top):
+                    dirs.sort()
+                    for f in sorted(files):
+                        full = os.path.join(folder, f)
+                        inside = f"{n}/" + os.path.relpath(full, top).replace(os.sep, "/")
+                        try:
+                            z.write(full, inside)
+                            count += 1
+                        except (OSError, ValueError):
+                            skipped.append(full)
+            build = server.installed_build() if server.d.get("steam_app_id") else None
+            z.writestr(MANIFEST, json.dumps({
+                "server": server.id, "name": server.name, "made": now.isoformat(timespec="seconds"), "reason": reason,
+                "folders": where, "build": build and build["build"], "files": count, "skipped": skipped}, indent=2))
+        os.replace(tmp, path)
+    except Exception:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+    if skipped:
+        report(f"{len(skipped)} file(s) couldn't be read, probably because the game had them open: "
+               + ", ".join(os.path.basename(p) for p in skipped[:5]))
+    report(f"Backed up {count} files to {path}")
+    keep = plan()["keep"]
+    prune(target, keep, protect)
+    copy_to = plan()["copy_to"]
+    if copy_to:
+        try:
+            other = folder_of(server, copy_to)
+            os.makedirs(other, exist_ok=True)
+            shutil.copy2(path, os.path.join(other, name))
+            prune(other, keep)
+            report(f"Copied it to {other}")
+        except OSError as e:
+            raise BackupError(f"The backup was made, but couldn't be copied to {copy_to}: {e}")
+    return path
+
+
+def prune(folder, keep, protect=None):
+    """Keeps the newest few, and the one being restored."""
+    for old in [b["path"] for b in listing(folder)][keep:]:
+        if protect and os.path.normcase(old) == os.path.normcase(protect):
+            continue
+        try:
+            os.remove(old)
+        except OSError:
+            pass
+
+
+# ---- looking at them ----
+def listing(folder):
+    """Backups in a folder, newest first: [{path, made, reason, size}]."""
+    found = []
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    for name in names:
+        m = re.match(r"(\d{4}-\d\d-\d\d \d\d-\d\d-\d\d) (.*)\.zip$", name)
+        if not m:
+            continue
+        full = os.path.join(folder, name)
+        try:
+            size = os.path.getsize(full)
+        except OSError:
+            continue
+        made = datetime.datetime.strptime(m.group(1), "%Y-%m-%d %H-%M-%S")
+        found.append({"path": full, "made": made, "reason": m.group(2), "size": size})
+    return sorted(found, key=lambda b: b["made"], reverse=True)
+
+
+def backups(server):
+    return listing(folder_of(server))
+
+
+def newest(server):
+    found = backups(server)
+    return found[0]["made"] if found else None
+
+
+def unchanged(server, reason):
+    """Whether no world file has changed since the newest backup made for this reason. Then another would be the same."""
+    last = next((b["made"] for b in backups(server) if b["reason"] == reason), None)
+    if last is None:
+        return False
+    newest_file = 0
+    for top in folders(server):
+        for folder, _, files in os.walk(top):
+            for f in files:
+                try:
+                    newest_file = max(newest_file, os.path.getmtime(os.path.join(folder, f)))
+                except OSError:
+                    pass
+    # The name only has whole seconds, so allow one.
+    return datetime.datetime.fromtimestamp(newest_file) < last - datetime.timedelta(seconds=1)
+
+
+def due(server, now=None):
+    """Whether the every-few-hours backup should run: on, a running server, and the newest backup is old enough."""
+    hours = plan()["every_hours"]
+    if not hours or missing(server):
+        return False
+    last = newest(server)
+    return last is None or (now or datetime.datetime.now()) - last >= datetime.timedelta(hours=hours)
+
+
+# ---- restoring ----
+def contents(path):
+    try:
+        with zipfile.ZipFile(path) as z:
+            return json.loads(z.read(MANIFEST))
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile) as e:
+        raise BackupError(f"{os.path.basename(path)} can't be read: {e}")
+
+
+def restore(server, path, report=lambda _: None):
+    """Puts a backup's folders back in place of the current ones. Call while the server is stopped. What's there now is
+    backed up first, so a restore can be undone."""
+    if server.process():
+        raise BackupError("Stop the server before restoring a backup.")
+    about = contents(path)
+    if about.get("server") != server.id:
+        raise BackupError(f"This backup is of {about.get('name') or 'another server'}, not {server.name}.")
+    if not missing(server):
+        report("Backing up the current worlds first, so this can be undone…")
+        make(server, "before restore", report, protect=path)
+    with zipfile.ZipFile(path) as z:
+        for n, target in enumerate(about["folders"]):
+            target = os.path.normpath(target)
+            fresh, aside = target + ".restoring", target + ".replaced"
+            for leftover in (fresh, aside):
+                if os.path.exists(leftover):
+                    shutil.rmtree(leftover)
+            os.makedirs(fresh)
+            prefix = f"{n}/"
+            for item in z.infolist():
+                if not item.filename.startswith(prefix) or item.is_dir():
+                    continue
+                inside = os.path.normpath(os.path.join(fresh, item.filename[len(prefix):]))
+                if os.path.commonpath([inside, fresh]) != fresh:
+                    raise BackupError(f"{os.path.basename(path)} has a file that would land outside {target}.")
+                os.makedirs(os.path.dirname(inside), exist_ok=True)
+                with z.open(item) as src, open(inside, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+            if os.path.exists(target):
+                os.rename(target, aside)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            os.rename(fresh, target)
+            if os.path.exists(aside):
+                shutil.rmtree(aside, ignore_errors=True)
+            report(f"Restored {target}")

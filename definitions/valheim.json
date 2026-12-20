@@ -2,6 +2,7 @@
   "id": "valheim",
   "name": "Valheim",
   "brand": {"app": 892970, "icon": "2f64c9a826e2c6cf3253fea4834c2e612db09143", "color": "#c79a3b"},
+  "saves": [{"setting": {"config": "options", "field": "savedir"}, "path": "%USERPROFILE%\\AppData\\LocalLow\\IronGate\\Valheim"}],
   "mods": {
     "tool": "package",
     "name": "BepInEx",

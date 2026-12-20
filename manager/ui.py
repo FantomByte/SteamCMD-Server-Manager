@@ -14,11 +14,14 @@ from PyQt5 import QtCore, QtGui, QtWidgets as W
 
 from . import __version__, art, auto_update, configs, paths, services, settings, status, steamcmd
 from .add_page import AddPage, ServerDialog, pick_nssm
+from .alerts_page import AlertsPage
+from .backups_tab import BackupsTab
 from .api_page import ApiPage
 from .config_form import ConfigForm
 from .servers import BASE, ServerError, game_for, load_games, load_servers, make_server
 from .steamcmd_page import SteamCmdPage
 from .mods_page import ModsPage
+from .schedule_page import SchedulePage
 from .status_page import StatusPage
 from .update_dialog import UpdateButton
 from .updates_page import UpdatesPage
@@ -431,6 +434,8 @@ class ServerPage(W.QWidget):
         self.mods_page = ModsPage(window, server, self) if server.d.get("mods") else None
         if self.mods_page:
             self.tabs.addTab(self.mods_page, "Mods")
+        self.backups_tab = BackupsTab(window, server, self)
+        self.tabs.addTab(self.backups_tab, "Backups")
         self.tabs.addTab(self._service(), "Service")
         if server.d.get("steam_app_id"):
             self.tabs.addTab(self._update(), "Update")
@@ -867,6 +872,7 @@ class ServerPage(W.QWidget):
             self.api_page.set_state(snap["api"], bool(self.win.job))
         if self.mods_page and (self.mods_page.isVisible() or not self.win.job):
             self.mods_page.refresh()
+        self.backups_tab.buttons()
         if self.server.d.get("steam_app_id"):
             b = snap["build"]
             when = datetime.datetime.fromtimestamp(b["updated"]).strftime("%d %B %Y, %H:%M") if b else ""
@@ -932,6 +938,12 @@ class Window(W.QMainWindow):
         self.updates_page = UpdatesPage(self)
         self.nav.addItem("Game updates")
         self.stack.addWidget(self.updates_page)
+        self.schedule_page = SchedulePage(self)
+        self.nav.addItem("Backups and restarts")
+        self.stack.addWidget(self.schedule_page)
+        self.alerts_page = AlertsPage(self)
+        self.nav.addItem("Alerts")
+        self.stack.addWidget(self.alerts_page)
         self.status_page = StatusPage(self)
         self.nav.addItem("Uptime Kuma")
         self.stack.addWidget(self.status_page)
@@ -1106,6 +1118,8 @@ class Window(W.QMainWindow):
             self.nav.item(i).setToolTip(snap["state"])
         self.services_page.refresh(self.last["services"])
         self.updates_page.refresh()
+        self.schedule_page.buttons()
+        self.alerts_page.buttons()
         self.status_page.buttons()
         self.steamcmd_page.refresh()
         self.add_page.refresh()

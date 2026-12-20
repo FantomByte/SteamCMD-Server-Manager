@@ -2,6 +2,8 @@
   "id": "palworld",
   "name": "Palworld",
   "brand": {"app": 1623730, "icon": "f5523077a8f4c923c2e8d8c17794b3319035fa73", "color": "#2f9fe0"},
+  "saves": [{"path": "Pal\\Saved\\SaveGames"}],
+  "announce": {"via": "palworld_api"},
   "mods": {
     "tool": "ue4ss",
     "folder": "Pal\\Binaries\\Win64",

@@ -10,7 +10,7 @@ import sys
 import time
 from xml.sax.saxutils import escape
 
-from . import mods as server_mods, paths, services, settings, steamcmd
+from . import alerts, mods as server_mods, paths, services, settings, steamcmd
 from .servers import ServerError, load_games, load_servers
 
 HISTORY = os.path.join(paths.DATA, "update-history.txt")
@@ -224,10 +224,13 @@ def run_scheduled():
                     before = s.installed_build()["build"]
                     _patiently(lambda: update(s, newest[s.id], lambda _: None), STEAM_WAIT)
                     record(f"{s.name}: updated from build {before} to {s.installed_build()['build']}.")
+                    alerts.send("update", f"{s.name} updated", f"{s.name} was updated from build {before} to "
+                                f"{s.installed_build()['build']}.")
                 update_mods(s, mods[s.id], lambda _: None)
             except Exception as e:
                 failed = True
                 record(f"{s.name}: not updated. {e}")
+                alerts.send("failed", f"{s.name}: update failed", f"{s.name} wasn't updated on schedule. {e}")
         waiting = later
         if waiting:
             time.sleep(min(RETRY, max(1, end - time.time())))

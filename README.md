@@ -62,11 +62,66 @@ The **Game updates** page shows each server's installed and latest build. The ap
 To update on a schedule, tick the servers, choose a day and time, and click **Save schedule**. This makes a Windows
 scheduled task, so it works while the app is closed, but only while you're signed in to Windows. The task runs as
 administrator, because services can't be stopped without that. Servers that were running are restarted. What happened is
-listed under **History** and in `update-history.txt`, next to your server list. Worlds aren't backed up first.
+listed under **History** and in `update-history.txt`, next to your server list. Worlds are backed up first (see below).
 
 If a server hasn't been updated for a long time, Steam may no longer have the details SteamCMD needs (`state is 0x6`). The
 app then has it compare the files themselves instead. Don't delete a server's folder to get past this, as many games keep
 their worlds in it.
+
+## Backups
+
+Each server has a **Backups** tab. **Back up now** zips the server's worlds, and **Restore…** puts a backup back. What's there
+before a restore is backed up first, so a restore can be undone. A running server is asked to save first if it can be
+(Palworld through its REST API, 7 Days to Die through telnet, Terraria through its console), then copied while it runs. To
+restore, the server is stopped and started again.
+
+The app knows where each game keeps its worlds, including a save folder set in the start script or settings, such as
+Valheim's `-savedir`. If a server keeps them somewhere else, for example because its service runs under another account,
+choose the folder on the Backups tab. For a game added by its Steam App ID, choose it there too.
+
+The **Backups and restarts** page sets:
+
+- **Back up before each game update.** On by default. If the backup fails, the server isn't updated. This covers updates
+  by hand, from the Game updates page and on its schedule.
+- **How many to keep** of each server. Older ones are deleted.
+- **Every few hours** for running servers. This is done by the same background task as the Uptime Kuma page, so it also
+  happens while the app is closed.
+- **A second copy**, such as another drive or a network share.
+
+Backups are in `world-backups` next to your server list, one zip per backup. Each zip has a `backup.json` that says where
+its folders came from.
+
+## Scheduled restarts
+
+On the **Backups and restarts** page, tick the servers, choose the days and one or more times, such as `04:00, 16:00`, and
+click **Save schedule**. Like scheduled updates, this makes a Windows scheduled task that runs as administrator while you're
+signed in. Only servers that are running are restarted, and their worlds are backed up while they're stopped.
+
+Players are warned beforehand, by default 15, 5 and 1 minutes before, where the game can be sent a message:
+
+| Game | How | Needs |
+| --- | --- | --- |
+| Palworld | REST API announcement | The REST API and an admin password, on the Settings tab |
+| 7 Days to Die | `say` through telnet | Telnet on, which the app needs anyway |
+| V Rising | `announce` through RCON | RCON on, on the Server settings tab |
+| Terraria | `say` in its console | Not running as a service |
+
+Valheim, Core Keeper, Satisfactory, Space Engineers, Windrose and StarRupture can't be sent messages from outside, so
+they're restarted without a warning.
+
+## Alerts
+
+The **Alerts** page sends a message to Discord, Gotify, ntfy or any address that takes JSON when:
+
+- a server stops without being stopped from the app, which usually means it crashed,
+- it keeps crashing (3 times in 15 minutes), and when it's running again,
+- a scheduled update installs a new build, or
+- a scheduled update, restart or backup fails.
+
+Click **Send a test** to check the address. Crashes are noticed by the background task that also runs the Uptime Kuma page,
+so this works while the app is closed and when nobody is signed in. A server stopped from the app, by its schedule, or by
+stopping its service isn't taken for a crash. One whose window you close yourself is. The address is kept in
+`settings.json`: treat it like a password.
 
 ## Mods
 
@@ -153,6 +208,8 @@ new one. The main parts:
 | `setup` | What to do after installing: `folders` and `files` to create, and `values` to fill in for each config. |
 | `after_install` | What to tell the user once it's installed. |
 | `brand` | The Steam App ID and icon of the game itself, for its pictures, and its colour. |
+| `saves` | The folders that hold its worlds, for backups. Each has a `path`, and can take a `setting` (`config` and `field`) that overrides it, with `parent` to use the folder of a file. |
+| `announce` | How to warn players before a scheduled restart: `via` is `palworld_api`, `telnet`, `console` (with a `command`) or `rcon` (with the `config` and fields that hold RCON's settings, and a `command`). `{message}` is replaced by the text. |
 | `mods` | The Mods tab: the `tool` that loads mods and where it comes from, and the folder to `list`. `valheim.json` is the example for tools that are unpacked over the server. |
 | `launcher` | Program that starts `executable`, if the game has a separate one. |
 | `branches` | Steam versions to offer on the Update tab. |

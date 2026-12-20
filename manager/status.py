@@ -1,4 +1,5 @@
-"""A small web page that tells Uptime Kuma, or anything else that can read one, which servers are up.
+"""A small web page that tells Uptime Kuma, or anything else that can read one, which servers are up. The same background
+task also sends alerts when a server crashes (alerts.py) and makes the every-few-hours world backups (backups.py).
 
 It runs on its own as a Windows task from the moment the PC starts, so it works while the app is closed. The .exe runs a
 copy of itself for that, kept with the app's data, so that the app can still be replaced. It only ever answers questions:
@@ -18,7 +19,7 @@ import urllib.error
 import urllib.request
 from xml.sax.saxutils import escape
 
-from . import auto_update, paths, services, settings
+from . import alerts, auto_update, backups, paths, services, settings
 from .servers import load_games, load_servers
 
 DEFAULT = {"on": False, "port": 8765, "network": False, "from": ""}
@@ -29,6 +30,17 @@ COPY = os.path.join(paths.DATA, "SteamCMD Server Manager Status.exe")
 def plan():
     saved = settings.get("status")
     return {**DEFAULT, **(saved if isinstance(saved, dict) else {})}
+
+
+def wanted(page=None, alert=None, backup=None):
+    """Whether the background task should run: for the status page, alerts, or backups every few hours."""
+    page, alert, backup = page or plan(), alert or alerts.plan(), backup or backups.plan()
+    return bool(page["on"] or alert["on"] or backup["every_hours"])
+
+
+def everything():
+    """What the running task goes by. It ends when this changes, and the task starts it again within a minute."""
+    return plan(), alerts.plan(), backups.plan()
 
 
 def describe(server, snap):
@@ -47,8 +59,9 @@ def describe(server, snap):
 class Watcher:
     """Keeps an up-to-date answer for every server in settings.json."""
 
-    def __init__(self):
+    def __init__(self, crashes=None):
         self.servers, self.seen, self.found, self.at, self.lock = [], None, {}, 0, threading.Lock()
+        self.crashes = crashes
 
     def _reload(self):
         changed = os.stat(settings.PATH).st_mtime_ns
@@ -67,7 +80,11 @@ class Watcher:
         found = {}
         for s in self.servers:
             try:
-                found[s.id] = describe(s, s.snapshot(running))
+                snap = s.snapshot(running)
+                found[s.id] = describe(s, snap)
+                if self.crashes:
+                    self.crashes.see(s, snap)
+                    self.crashes.settle(s)
             except Exception as e:
                 found[s.id] = {"id": s.id, "name": s.name, "up": False, "state": f"couldn't be checked ({type(e).__name__})",
                                "players": None, "uptime": None, "build": None}
@@ -132,25 +149,50 @@ def make_web_server(watcher, port, network):
 
 def serve():
     """What the task runs. Ends when it's turned off, changed or replaced. The task starts the new one within a minute."""
-    mine, program = plan(), _identity(sys.executable)
-    if not mine["on"]:
+    mine, program = everything(), _identity(sys.executable)
+    if not wanted(*mine):
         return 0
-    watcher = Watcher()
-    try:
-        web = make_web_server(watcher, mine["port"], mine["network"])
-    except OSError:
-        return 1  # something else has the port
-    threading.Thread(target=web.serve_forever, daemon=True).start()
+    page = mine[0]
+    watcher, web, tried = Watcher(alerts.CrashWatch() if mine[1]["on"] else None), None, 0
+    backing_up = threading.Event()
     while True:
+        if page["on"] and not web and time.monotonic() - tried > 60:
+            tried = time.monotonic()
+            try:
+                web = make_web_server(watcher, page["port"], page["network"])
+                threading.Thread(target=web.serve_forever, daemon=True).start()
+            except OSError:
+                if not (mine[1]["on"] or mine[2]["every_hours"]):
+                    return 1  # something else has the port; the task tries again within a minute
+                # alerts and backups still work; the port is tried again in a minute
         try:
             watcher.look()
         except Exception:
             pass  # the answer gets too old, and then says so
+        if mine[2]["every_hours"] and not backing_up.is_set():
+            due = [s for s in watcher.servers if (watcher.found.get(s.id) or {}).get("up") and backups.due(s)]
+            if due:
+                backing_up.set()
+                threading.Thread(target=_back_up, args=(due, backing_up), daemon=True).start()
         time.sleep(EVERY)
-        if _identity(sys.executable) != program or plan() != mine:
-            web.shutdown()
-            web.server_close()
+        if _identity(sys.executable) != program or everything() != mine:
+            if web:
+                web.shutdown()
+                web.server_close()
             return 0
+
+
+def _back_up(servers, done):
+    """The every-few-hours backups, one server after the other."""
+    try:
+        for s in servers:
+            try:
+                backups.make(s, "every few hours")
+            except Exception as e:
+                auto_update.record(f"{s.name}: not backed up. {e}")
+                alerts.send("failed", f"{s.name}: backup failed", f"{s.name} couldn't be backed up. {e}")
+    finally:
+        done.clear()
 
 
 def _identity(path):
@@ -181,7 +223,7 @@ def task_xml(sid):
     program, arguments = command()
     return f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Tells Uptime Kuma which game servers are up, for {paths.NAME}.</Description></RegistrationInfo>
+  <RegistrationInfo><Description>Tells Uptime Kuma which game servers are up, sends alerts and makes backups, for {paths.NAME}.</Description></RegistrationInfo>
   <Triggers><TimeTrigger><Repetition><Interval>PT1M</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition>
     <StartBoundary>{datetime.date.today():%Y-%m-%d}T00:00:00</StartBoundary><Enabled>true</Enabled></TimeTrigger>
     <BootTrigger><Enabled>true</Enabled></BootTrigger></Triggers>
@@ -197,7 +239,8 @@ def task_xml(sid):
 
 def save(new):
     """Call from a worker thread: it may wait for Windows' permission prompt."""
-    old, new = plan(), {**new, "program": command()[0]}
+    old = plan()
+    new = {**new, "program": old.get("program")}
     if new["on"] and new["network"] and new["from"]:
         try:
             new["from"] = str(ipaddress.ip_network(new["from"], strict=False))
@@ -208,25 +251,36 @@ def save(new):
     if any(old[k] != new[k] for k in firewall) and (old["on"] and old["network"] or new["on"] and new["network"]):
         ops.append({"op": "firewall", "name": rule_name(), "port": new["port"] if new["on"] and new["network"] else None,
                     "from": new["from"] or "localsubnet"})
-    if new["on"]:
+    changing(lambda: settings.put("status", new), lambda: settings.put("status", old), ops)
+
+
+def changing(put, undo, ops=()):
+    """Saves a setting that may turn the background task on or off, and tells Windows. Undone if Windows says no.
+    Call from a worker thread."""
+    was, before = wanted(), plan().get("program")
+    put()
+    now, program = wanted(), command()[0]
+    ops = list(ops)
+    if now:
         if paths.FROZEN:
             refresh_copy(force=True)
-        if not old["on"] or old.get("program") != new["program"]:
+        if not was or before != program:
             ops.append({"op": "schedule", "name": task_name(), "xml": task_xml(auto_update._my_sid()), "run": True})
-    elif old["on"]:
+    elif was:
         ops.append({"op": "unschedule", "name": task_name()})
-    settings.put("status", new)
     try:
         if ops:
             services.change(ops)
+        if now:
+            settings.put("status", {**plan(), "program": program})
     except Exception:
-        settings.put("status", old)
+        undo()
         raise
 
 
 def refresh_copy(force=False):
     """Gives the task the same version as the app. A running copy can be renamed but not replaced, and ends by itself."""
-    if not paths.FROZEN or not (force or plan()["on"]) or _identity(sys.executable) == _identity(COPY):
+    if not paths.FROZEN or not (force or wanted()) or _identity(sys.executable) == _identity(COPY):
         return
     new, old = COPY + ".new", COPY + ".old"
     shutil.copy2(sys.executable, new)

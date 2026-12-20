@@ -2,6 +2,7 @@
   "id": "satisfactory",
   "name": "Satisfactory",
   "brand": {"app": 526870, "icon": "ee3406fe5ec813b1987ad67e37e5cd6fb4f620e6", "color": "#f08a24"},
+  "saves": [{"path": "%LOCALAPPDATA%\\FactoryGame\\Saved\\SaveGames\\server"}],
   "mods": {
     "tool": "package",
     "name": "Satisfactory Mod Loader",

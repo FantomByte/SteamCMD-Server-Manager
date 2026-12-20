@@ -14,6 +14,13 @@ class SevenDaysTelnet:
 
     def send(self, command, timeout=30):
         """True once the server confirms the command. False if telnet can't be used."""
+        return self._session(command, self.ANSWERS[command], timeout)
+
+    def say(self, message):
+        """Shows a message in the game's chat. False if telnet can't be used."""
+        return self._session('say "' + message.replace('"', "'") + '"', None, 3)
+
+    def _session(self, command, answer, timeout):
         try:
             files = self.config.files()
             settings = self.config.load(files[0])[0] if files else {}
@@ -28,7 +35,10 @@ class SevenDaysTelnet:
                 if "Connected with 7DTD server" not in seen:
                     return False
                 s.sendall(command.encode() + b"\r\n")
-                return self.ANSWERS[command] in self._read(s, (self.ANSWERS[command],), timeout)
+                if answer is None:
+                    self._read(s, ("\n",), timeout)
+                    return True
+                return answer in self._read(s, (answer,), timeout)
         except (OSError, ConfigError, KeyError, TypeError, OverflowError):
             return False
 

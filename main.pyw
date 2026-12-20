@@ -14,6 +14,10 @@ if __name__ == "__main__":
         from manager import auto_update, paths
         paths.leave_children_alone()
         sys.exit(auto_update.run_scheduled())
+    elif sys.argv[1:2] == ["--scheduled-restart"]:
+        from manager import paths, restarts
+        paths.leave_children_alone()
+        sys.exit(restarts.run_scheduled())
     elif sys.argv[1:2] == ["--status-server"]:
         from manager import paths, status
         paths.leave_children_alone()

@@ -12,7 +12,7 @@ import time
 
 import psutil
 
-from . import other, paths, services, settings, steamcmd
+from . import alerts, backups, other, paths, services, settings, steamcmd
 from .configs import ConfigError, ConfigFile, get_path
 from .palworld_api import PalworldApi
 from .satisfactory_api import SatisfactoryApi
@@ -362,6 +362,7 @@ class Server:
             time.sleep(0.5)
 
     def stop(self):
+        alerts.stopping(self.id)  # so it isn't taken for a crash
         if self.player_api and self.process():
             self.player_api.save_world()
         found = services.list_services()
@@ -447,6 +448,7 @@ class Server:
             return not expected or bool(have) and have["build"] == expected
 
         def work():
+            self.backup_first(report)
             try:
                 self.update(exe, validate, report, branch)
                 again = not arrived()
@@ -460,6 +462,23 @@ class Server:
             if not arrived():
                 raise ServerError("SteamCMD finished, but the server is still on the old build.")
         self.while_stopped(work, report)
+
+    def backup_first(self, report):
+        """Backs up the worlds before an update, unless that's turned off. Not updating is better than losing a world."""
+        if not backups.plan()["before_update"]:
+            return
+        problem = backups.missing(self)
+        if problem:
+            report(f"Not backed up first: {problem}")
+            return
+        if backups.unchanged(self, "before update"):
+            report("Not backed up again: nothing has changed since the last backup before an update.")
+            return  # e.g. tried again while SteamCMD was busy
+        try:
+            backups.make(self, "before update", report)
+        except Exception as e:
+            raise ServerError(f"Not updated, because the worlds couldn't be backed up first. {e} To update anyway, turn "
+                              "off backups before updates on the Backups and restarts page.")
 
     def while_stopped(self, work, report):
         """Stops the server if it's running, does the work, and starts it again even if that failed."""
@@ -562,6 +581,8 @@ def make_server(game, entry):
          "install_dir": entry["install_dir"], "start_script": entry.get("start_script") or ""}
     if entry.get("data_dir"):
         d["data_dir"] = entry["data_dir"]
+    if entry.get("backup_folders"):
+        d["backup_folders"] = entry["backup_folders"]
     if entry.get("use_script") and d["start_script"]:
         d["needs_script"] = True
     if entry["id"] != game["id"]:  # a second server for a game can't share the first one's service

@@ -2,6 +2,7 @@
   "id": "starrupture",
   "name": "StarRupture",
   "brand": {"app": 1631270, "icon": "470e6b7296035ca798311e38232d938736674aba", "color": "#e2572b"},
+  "saves": [{"path": "StarRupture\\Saved\\SaveGames"}],
   "mods": {
     "tool": "package",
     "name": "StarRupture ModLoader",

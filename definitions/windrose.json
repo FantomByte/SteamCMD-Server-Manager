@@ -2,6 +2,7 @@
   "id": "windrose",
   "name": "Windrose",
   "brand": {"app": 3041230, "icon": "f8ae552a1c3eb4a6d3015867a6a4a64c02b9cd8d", "color": "#2b9c98"},
+  "saves": [{"path": "R5\\Saved\\SaveProfiles"}],
   "mods": {
     "tool": "ue4ss",
     "folder": "R5\\Binaries\\Win64",
