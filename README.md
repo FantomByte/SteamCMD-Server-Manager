@@ -52,6 +52,13 @@ of a server the app doesn't know adds it in the same way.
 
 You can add several servers of the same game. Give each its own ports in its settings.
 
+### Arranging the sidebar
+
+Drag servers in the sidebar to change their order, or onto a folder to put them in it. Right-click a server for **Move
+to folder**, **New folder…**, **Move up** and **Move down**; right-click a folder to rename or remove it (its servers
+stay); right-click empty space for a new folder. Drag the sidebar's edge to make it wider or narrower. The order, the
+folders and the width are kept in `settings.json`.
+
 ### Copying a server
 
 **Make a copy…** on a server's Overview tab copies it to a new folder, with its settings, mods and world, for example to try

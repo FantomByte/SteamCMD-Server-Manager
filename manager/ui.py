@@ -12,7 +12,7 @@ import winreg
 
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 
-from . import __version__, art, auto_update, backups, clone, configs, paths, services, settings, status, steamcmd
+from . import __version__, art, auto_update, backups, clone, configs, paths, services, settings, sidebar, status, steamcmd
 from .add_page import AddPage, ServerDialog, pick_nssm
 from .alerts_page import AlertsPage
 from .backups_tab import BackupsTab
@@ -53,9 +53,13 @@ STYLE = """
 QMainWindow, QDialog, QMessageBox, QWidget#page {{ background: {bg}; }}
 QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; }}
 QWidget#side {{ background: {panel}; border-right: 1px solid {line}; }}
-QListWidget#nav {{ background: transparent; border: none; outline: none; }}
-QListWidget#nav::item {{ padding: 9px 10px; border-radius: 5px; }}
-QListWidget#nav::item:selected {{ background: {select}; color: {text}; }}
+QListWidget#nav, QTreeWidget#nav {{ background: transparent; border: none; outline: none; show-decoration-selected: 0; }}
+QListWidget#nav::item, QTreeWidget#nav::item {{ padding: 9px 4px; border-radius: 5px; }}
+QListWidget#nav::item {{ padding-left: 10px; }}
+QListWidget#nav::item:selected, QTreeWidget#nav::item:selected {{ background: {select}; color: {text}; }}
+QTreeWidget#nav::branch, QTreeWidget#nav::branch:selected {{ background: transparent; }}
+QSplitter#sides::handle {{ background: {line}; }}
+QSplitter#sides::handle:hover {{ background: {accent}; }}
 QLabel#title {{ font-size: 19pt; font-weight: 600; }}
 QLabel#muted {{ color: {muted}; font-size: 9pt; }}
 QLabel#warning {{ background: {warn_bg}; color: {warn_text}; padding: 9px 12px; border-radius: 5px; }}
@@ -952,14 +956,24 @@ class Window(W.QMainWindow):
         row = W.QHBoxLayout(root)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
+        self.sides = W.QSplitter(QtCore.Qt.Horizontal, objectName="sides", childrenCollapsible=False, handleWidth=3)
+        row.addWidget(self.sides)
         side = W.QWidget(objectName="side")
-        side.setFixedWidth(214)
+        side.setMinimumWidth(sidebar.NARROWEST)
+        side.setMaximumWidth(sidebar.WIDEST)
         col = W.QVBoxLayout(side)
         col.setContentsMargins(10, 16, 10, 12)
+        self.icons, self.brands, self.edge = {}, {}, theme()["panel"]
+        self.tree = sidebar.ServerTree()
+        self.tree.setToolTip("Drag servers to change their order. Right-click for folders.")
+        self.tree.chosen.connect(lambda i: self._show(self.pages[i]))
+        self.tree.changed.connect(self.save_sidebar)
+        col.addWidget(self.tree, 1)
         self.nav = W.QListWidget(objectName="nav")
         self.nav.setIconSize(QtCore.QSize(26, 26))
-        self.icons, self.brands, self.edge = {}, {}, theme()["panel"]
-        col.addWidget(self.nav, 1)
+        self.nav.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        self.nav_pages = []
+        col.addWidget(self.nav)
         if services.is_admin():
             col.addWidget(W.QLabel("Running as administrator", objectName="muted"))
         else:
@@ -968,42 +982,39 @@ class Window(W.QMainWindow):
             col.addWidget(b)
         self.update_button = UpdateButton(self)
         col.addWidget(self.update_button)
-        row.addWidget(side)
+        self.sides.addWidget(side)
         self.stack = W.QStackedWidget()
-        row.addWidget(self.stack, 1)
+        self.stack.setMinimumWidth(600)  # its pages ask for more than they need, which would leave no room for the sidebar
+        self.sides.addWidget(self.stack)
+        self.sides.setStretchFactor(1, 1)
+        self.sized = False
+        self.sides.splitterMoved.connect(lambda *_: self.width_timer.start())
+        self.width_timer = QtCore.QTimer(self, singleShot=True, interval=600, timeout=self.save_width)
         self.pages = {}
         for s in self.servers:
             self.pages[s.id] = page = ServerPage(self, s)
-            self.nav.addItem(W.QListWidgetItem(self.icon(s, "Stopped"), s.name))
             self.stack.addWidget(page)
+        self.tree.build(sidebar.saved_layout([s.id for s in self.servers]), {s.id: s.name for s in self.servers},
+                        {s.id: self.icon(s, "Stopped") for s in self.servers})
         self.services_page = ServicesPage(self)
-        self.nav.addItem("All services")
-        self.stack.addWidget(self.services_page)
         self.updates_page = UpdatesPage(self)
-        self.nav.addItem("Game updates")
-        self.stack.addWidget(self.updates_page)
         self.schedule_page = SchedulePage(self)
-        self.nav.addItem("Backups and restarts")
-        self.stack.addWidget(self.schedule_page)
         self.alerts_page = AlertsPage(self)
-        self.nav.addItem("Alerts")
-        self.stack.addWidget(self.alerts_page)
         self.status_page = StatusPage(self)
-        self.nav.addItem("Uptime Kuma")
-        self.stack.addWidget(self.status_page)
         self.portal_page = PortalPage(self)
-        self.nav.addItem("Web portal")
-        self.stack.addWidget(self.portal_page)
         self.steamcmd_page = SteamCmdPage(self)
-        self.nav.addItem("SteamCMD")
-        self.stack.addWidget(self.steamcmd_page)
         self.add_page = AddPage(self)
-        self.nav.addItem("Add a server")
-        self.stack.addWidget(self.add_page)
-        self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
-        self.nav.setCurrentRow(0)
-        if not self.servers:
-            self.show_page(self.add_page)
+        for page, name in ((self.services_page, "All services"), (self.updates_page, "Game updates"),
+                           (self.schedule_page, "Backups and restarts"), (self.alerts_page, "Alerts"),
+                           (self.status_page, "Uptime Kuma"), (self.portal_page, "Web portal"),
+                           (self.steamcmd_page, "SteamCMD"), (self.add_page, "Add a server")):
+            self.nav.addItem(name)
+            self.nav_pages.append(page)
+            self.stack.addWidget(page)
+        self.nav.setFixedHeight(sum(self.nav.sizeHintForRow(r) for r in range(self.nav.count())) + 4)
+        self.nav.currentRowChanged.connect(lambda r: r >= 0 and self._show(self.nav_pages[r]))
+        first = sidebar.order(self.tree.layout())
+        self.show_page(self.pages[first[0]] if first else self.add_page)
         self.art = art.Loader()
         self.art.ready.connect(self.new_art)
         self.poller = Poller(self.servers)
@@ -1055,16 +1066,49 @@ class Window(W.QMainWindow):
         return box.clickedButton() is yes
 
     # ---- the list of servers ----
-    def show_page(self, page):
-        self.nav.setCurrentRow(self.stack.indexOf(page))
+    def _show(self, page):
+        """Shows a page, and marks it in the sidebar and nowhere else."""
+        self.stack.setCurrentWidget(page)
+        server = next((i for i, p in self.pages.items() if p is page), None)
+        if server:
+            self.nav.blockSignals(True)
+            self.nav.setCurrentRow(-1)
+            self.nav.blockSignals(False)
+        else:
+            self.tree.unchoose()
 
-    def _take_out(self, server_id):
-        """Takes a server's page out of the window. Returns where it was, or None."""
+    def show_page(self, page):
+        server = next((i for i, p in self.pages.items() if p is page), None)
+        if server:
+            self.tree.choose(server)
+        elif page in self.nav_pages:
+            self.nav.setCurrentRow(self.nav_pages.index(page))
+        self._show(page)
+
+    def nav_item(self, page):
+        """The sidebar's line for one of the app's own pages."""
+        return self.nav.item(self.nav_pages.index(page)) if page in self.nav_pages else None
+
+    def save_sidebar(self):
+        try:
+            settings.put(sidebar.KEY, self.tree.layout())
+        except (OSError, settings.SettingsError) as e:
+            self.statusBar().showMessage(f"The sidebar's order couldn't be saved: {e}", 8000)
+
+    def save_width(self):
+        try:
+            settings.put(sidebar.WIDTH_KEY, self.sides.sizes()[0])
+        except (OSError, settings.SettingsError):
+            pass  # only a preference
+
+    def _take_out(self, server_id, keep_place=False):
+        """Takes a server's page out of the window. Returns where it was in the list of servers, or None."""
         row = next((i for i, s in enumerate(self.servers) if s.id == server_id), None)
         if row is not None:
             page = self.pages.pop(server_id)
             self.servers = self.servers[:row] + self.servers[row + 1:]
-            self.nav.takeItem(row)
+            if not keep_place:
+                self.tree.take(server_id)
             self.stack.removeWidget(page)
             page.deleteLater()
         return row
@@ -1079,20 +1123,19 @@ class Window(W.QMainWindow):
             return False
         current = self.stack.currentWidget()
         old = self.pages.get(server.id)
-        row = self._take_out(server.id)
+        row = self._take_out(server.id, keep_place=True)
         row = len(self.servers) if row is None else row
         self.servers = self.servers[:row] + [server] + self.servers[row:]
         self.pages[server.id] = page = ServerPage(self, server)
         self.stack.insertWidget(row, page)
-        self.nav.insertItem(row, W.QListWidgetItem(self.icon(server, "Stopped"), server.name))
+        self.tree.put(server.id, server.name, self.icon(server, "Stopped"))
         self._after_change(page if show or current is old else current)
         self.load_art()
         return True
 
     def _after_change(self, page):
         self.poller.servers = self.servers
-        self.nav.setCurrentRow(self.stack.indexOf(page))
-        self.stack.setCurrentWidget(page)
+        self.show_page(page)
         self.poller.wake.release()
         self.redraw()
 
@@ -1140,8 +1183,11 @@ class Window(W.QMainWindow):
                 settings.remove_server(server.id)
             except (OSError, settings.SettingsError) as e:
                 return W.QMessageBox.warning(self, "Not removed", str(e))
-            row = self._take_out(server.id)
-            self._after_change(self.stack.widget(min(row, len(self.servers) - 1)) if self.servers else self.add_page)
+            order = sidebar.order(self.tree.layout())
+            at = order.index(server.id)
+            self._take_out(server.id)
+            rest = [i for i in order if i != server.id]
+            self._after_change(self.pages[rest[min(at, len(rest) - 1)]] if rest else self.add_page)
 
     def remove_service(self, s):
         if self.ask(f"Remove the {s['display']} service?", "The server's files and saves stay where they are. "
@@ -1192,8 +1238,10 @@ class Window(W.QMainWindow):
             if not snap:
                 continue  # just added
             self.pages[s.id].refresh(snap)
-            self.nav.item(i).setIcon(self.icon(s, snap["state"]))
-            self.nav.item(i).setToolTip(snap["state"])
+            item = self.tree.items.get(s.id)
+            if item:
+                item.setIcon(0, self.icon(s, snap["state"]))
+                item.setToolTip(0, snap["state"])
         self.services_page.refresh(self.last["services"])
         self.updates_page.refresh()
         self.schedule_page.buttons()
@@ -1207,6 +1255,13 @@ class Window(W.QMainWindow):
         return any(f.changes() for p in self.pages.values() for f in p.forms + [p.api_page] if f) or any(
             p.players_tab and p.players_tab.unsaved() for p in self.pages.values())
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self.sized:  # the splitter only knows its width once it's on screen
+            self.sized = True
+            QtCore.QTimer.singleShot(0, lambda: self.sides.setSizes(
+                [sidebar.width(), max(1, self.sides.width() - sidebar.width())]))
+
     def closeEvent(self, event):
         if self.job or self.download:
             W.QMessageBox.information(self, "Still working", "Wait for the current step to finish, then close.")
@@ -1214,6 +1269,7 @@ class Window(W.QMainWindow):
         if self.unsaved() and not self.ask("Close without saving?", "Your unsaved settings will be lost.", "Close"):
             return event.ignore()
         self.poller.stop()
+        self.save_width()
         event.accept()
 
 

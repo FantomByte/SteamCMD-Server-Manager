@@ -267,6 +267,6 @@ class UpdatesPage(W.QWidget):
         moved = auto_update.moved()
         self.alert.setVisible(moved)
         self.save_b.setEnabled(not self.win.job and (moved or self.changed()))
-        item = self.win.nav.item(self.win.stack.indexOf(self))
+        item = self.win.nav_item(self)
         if item:
             item.setText(f"Game updates ({len(old)})" if old else "Game updates")
