@@ -1,0 +1,110 @@
+{
+  "id": "minecraft",
+  "name": "Minecraft",
+  "engine": "minecraft",
+  "brand": {"color": "#5b8731"},
+  "installable": false,
+  "executable": "server.properties",
+  "marker": "eula.txt",
+  "not_in": "backup|\\.bak\\b",
+  "script_program": "java",
+  "start_script": "",
+  "needs_script": true,
+  "edit_script": "{$start_script}",
+  "stock_scripts": ["run.bat"],
+  "reach": {"ports": [{"setting": {"config": "settings", "field": "server-port"}, "default": 25565, "protocol": "TCP"}]},
+  "rcon": {"config": "settings", "enabled": "enable-rcon", "port": "rcon.port", "password": "rcon.password", "default_port": 25575},
+  "commands": {"via": "rcon", "examples": ["list", "say Hello", "save-all", "whitelist add Name", "op Name"]},
+  "console": {"save": "save-all flush", "stop": "stop"},
+  "save_command": "save-all flush",
+  "backup_commands": ["save-off", "save-on"],
+  "backup_skip": ["session.lock"],
+  "player_actions": {"kick": "kick {name}", "ban": "ban {name}"},
+  "announce": {"command": "say {message}"},
+  "saves": [{"setting": {"config": "settings", "field": "level-name"}, "path": "world", "beside": ["_nether", "_the_end"]}],
+  "clone": {
+    "ports": [
+      {"setting": {"config": "settings", "field": "server-port"}, "default": 25565},
+      {"setting": {"config": "settings", "field": "rcon.port"}, "default": 25575},
+      {"setting": {"config": "settings", "field": "query.port"}, "default": 25565}
+    ],
+    "name": [{"config": "settings", "field": "motd"}]
+  },
+  "stop_timeout": 180,
+  "service": {
+    "name": "Minecraft",
+    "description": "Minecraft server",
+    "note": "Stop it from this app, which has the server save its world and close first. NSSM by itself only waits 1.5 seconds, which is too short for a big modded world.",
+    "stop_note": "Stop this server from this app, which has it save its world and close first. Stopping the service in other ways can end it before the world is saved, because NSSM by itself only waits 1.5 seconds."
+  },
+  "folders": [{"label": "Open world folder", "saves": true}],
+  "log": {
+    "path": "logs/latest.log",
+    "important": "Done \\(|joined the game|left the game|/ERROR\\]|/FATAL\\]|Stopping server|Can't keep up|Exception",
+    "ready": "Done \\([\\d.,]+ ?s\\)!",
+    "joined": "\\]:? (?:\\[[^\\]]*\\]:? )?([.*]?\\w{1,32}) joined the game$",
+    "left": "\\]:? (?:\\[[^\\]]*\\]:? )?([.*]?\\w{1,32}) left the game$",
+    "facts": [{"label": "Minecraft version", "pattern": "Starting minecraft server version (\\S+)"}]
+  },
+  "overview": [
+    {"label": "Message", "config": "settings", "template": "{motd}"},
+    {"label": "Minecraft version", "from_log": true},
+    {"label": "Port", "config": "settings", "template": "{server-port}"},
+    {"label": "Player limit", "config": "settings", "template": "{max-players}"}
+  ],
+  "configs": [
+    {
+      "id": "settings",
+      "title": "Settings",
+      "format": "ini",
+      "as_text": true,
+      "java_escapes": true,
+      "root": [""],
+      "path": "server.properties",
+      "intro": "These are in server.properties.",
+      "rules": [
+        {"type": "flag_matches_text", "flag": "enable-rcon", "text": "rcon.password", "flag_only": "RCON needs a password."},
+        {"type": "ports_differ", "ports": [["server-port", "server-port"], ["enable-rcon", "rcon.port"]], "message": "RCON and the server can't use the same port. Change one of them."}
+      ],
+      "hidden": [["", "management-server-secret"], ["", "management-server-tls-keystore-password"]],
+      "sections": [
+        {"title": "Server", "fields": [
+          {"key": "motd", "label": "Message in the server list", "type": "text"},
+          {"key": "max-players", "label": "Player limit", "type": "int", "min": 1, "max": 1000, "default": 20},
+          {"key": "server-port", "label": "Port", "type": "int", "min": 1, "max": 65535, "default": 25565, "help": "Forward it as TCP on your router."},
+          {"key": "white-list", "label": "Only people on the whitelist can join", "type": "bool", "help": "Add people with the command: whitelist add Name"},
+          {"key": "online-mode", "label": "Check accounts with Mojang", "type": "bool", "help": "Leave this on. Without it anyone can join under any name."}
+        ]},
+        {"title": "World", "fields": [
+          {"key": "level-name", "label": "World folder", "type": "text"},
+          {"key": "difficulty", "label": "Difficulty", "type": "choice", "options": [["peaceful", "Peaceful"], ["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]]},
+          {"key": "gamemode", "label": "Game mode", "type": "choice", "options": [["survival", "Survival"], ["creative", "Creative"], ["adventure", "Adventure"], ["spectator", "Spectator"]]},
+          {"key": "spawn-protection", "label": "Protected blocks around spawn", "type": "int", "min": 0, "max": 1000},
+          {"key": "allow-flight", "label": "Allow flying", "type": "bool", "help": "Modpacks with jetpacks or wings need this on, or players get kicked."}
+        ]},
+        {"title": "Performance", "fields": [
+          {"key": "view-distance", "label": "View distance (chunks)", "type": "int", "min": 2, "max": 32},
+          {"key": "simulation-distance", "label": "Simulation distance (chunks)", "type": "int", "min": 2, "max": 32}
+        ]},
+        {"title": "Commands from this app", "fields": [
+          {"key": "enable-rcon", "label": "Turn on RCON", "type": "bool", "help": "Lets this app send commands, and save the world safely before a backup or a stop. Recommended for a server that runs as a service."},
+          {"key": "rcon.port", "label": "RCON port", "type": "int", "min": 1, "max": 65535, "default": 25575, "help": "Don't forward it on your router."},
+          {"key": "rcon.password", "label": "RCON password", "type": "secret"}
+        ]}
+      ]
+    },
+    {
+      "id": "memory",
+      "title": "Memory",
+      "format": "jvm_memory",
+      "path": "{memory_file}",
+      "intro": "How much memory Java may use. These are in {memory_file}.",
+      "sections": [
+        {"title": "Memory", "fields": [
+          {"key": "Xmx", "label": "Most it may use", "type": "text", "pattern": "\\d+[KkMmGg]", "pattern_help": "Write memory as a number and G or M, such as 8G or 8192M.", "help": "Such as 8G. Leave enough for Windows and your other servers."},
+          {"key": "Xms", "label": "To start with", "type": "text", "pattern": "\\d+[KkMmGg]", "pattern_help": "Write memory as a number and G or M, such as 8G or 8192M.", "help": "Can't be more than the most it may use."}
+        ]}
+      ]
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 """A minimal Source RCON client, enough to send one command and read its answer."""
+import re
 import socket
 import struct
 
@@ -34,8 +35,22 @@ def _exactly(s, n):
     return out
 
 
-def command(port, password, text, host="127.0.0.1", timeout=5):
-    """Signs in and runs one command. Returns the answer. Only ever used on this PC, as RCON isn't encrypted."""
+def from_properties(path):
+    """(port, password) from a Minecraft server.properties, or None if RCON is off there."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            found = dict(line.strip().split("=", 1) for line in f if "=" in line and line.lstrip()[:1] not in "#!")
+    except OSError:
+        return None
+    password = re.sub(r"\\(u[0-9a-fA-F]{4}|.)", lambda m: chr(int(m[1][1:], 16)) if len(m[1]) == 5 else m[1],
+                      found.get("rcon.password", ""))
+    port = found.get("rcon.port", "")
+    return (int(port) if port.isdigit() else 25575, password) if found.get("enable-rcon") == "true" and password else None
+
+
+def command(port, password, text, host="127.0.0.1", timeout=5, closing=False):
+    """Signs in and runs one command. Returns the answer. Only ever used on this PC, as RCON isn't encrypted. With closing,
+    the server may hang up instead of answering."""
     with socket.create_connection((host, int(port)), timeout=timeout) as s:
         s.sendall(_packet(1, AUTH, password or ""))
         while True:
@@ -49,3 +64,7 @@ def command(port, password, text, host="127.0.0.1", timeout=5):
             return _read(s)[2]
         except socket.timeout:
             return ""
+        except (OSError, RconError):
+            if closing:
+                return ""
+            raise

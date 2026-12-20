@@ -69,6 +69,8 @@ def find_servers(games, known=(), roots=None, seconds=25):
     def check(folder):
         folder = os.path.normpath(folder)
         game = game_in(folder, games)
+        if game and game.get("not_in") and re.search(game["not_in"], folder, re.I):
+            return True  # a copy someone keeps as a backup
         if game and os.path.normcase(folder) not in seen:
             seen.add(os.path.normcase(folder))
             found.append((game, folder))

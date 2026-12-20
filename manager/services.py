@@ -159,6 +159,25 @@ def _save_first(op):
                        "services, but progress since its last save may be lost.")
 
 
+def _close_first(op):
+    """Has a Minecraft server save and close, and waits for that. The stop that follows is in time to keep its start script
+    from starting it again."""
+    from . import minecraft
+    try:
+        p = psutil.Process(op["pid"])
+    except psutil.NoSuchProcess:
+        return
+    if not minecraft.close(op["pid"], op["properties"], op["text"]):
+        raise ServiceError(f"{op['name']} couldn't be asked to save, so it was left running. Turn on RCON in its settings, "
+                           "which lets the app reach it. To stop it anyway, use All services, but progress since its last "
+                           "save may be lost.")
+    try:
+        p.wait(op["timeout"])
+    except psutil.TimeoutExpired:
+        raise ServiceError(f"{op['name']} is still saving {op['timeout']} seconds after being asked to stop. It was not "
+                           "forced, to protect the world.")
+
+
 def _run(args):
     r = subprocess.run(args, capture_output=True, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
     raw = r.stdout + r.stderr
@@ -274,6 +293,8 @@ def perform(ops):
             _stop(name, op.get("timeout", 60))
         elif kind == "save":
             _save_first(op)
+        elif kind == "close":
+            _close_first(op)
         elif kind == "set_start":
             if op["start"] not in START_LABELS:
                 raise ServiceError("Unknown startup type.")

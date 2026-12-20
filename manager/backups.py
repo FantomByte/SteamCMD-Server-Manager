@@ -49,7 +49,8 @@ def usual_folders(server):
         else:
             value = os.path.expandvars(spec["path"])
         if value:
-            found.append(os.path.normpath(os.path.join(server.dir, value)))
+            place = os.path.normpath(os.path.join(server.dir, value))
+            found += [place] + [place + end for end in spec.get("beside", []) if os.path.isdir(place + end)]
     return list(dict.fromkeys(found))
 
 
@@ -116,6 +117,19 @@ def make(server, reason, report=lambda _: None, protect=None):
     problem = missing(server)
     if problem:
         raise BackupError(problem)
+    pause = server.d.get("backup_commands") if server.process() else None
+    if not pause:
+        return _make(server, reason, report, protect)
+    from . import remote
+    off = remote.try_run(server, pause[0])  # so it doesn't write to the world while that's being copied
+    try:
+        return _make(server, reason, report, protect)
+    finally:
+        if off and not remote.try_run(server, pause[1]) and server.process():
+            report(f"Couldn't turn saving on again. Send the server the command {pause[1]}, or restart it.")
+
+
+def _make(server, reason, report, protect):
     if server.process() and ask_to_save(server):
         report("Asked the server to save first.")
     where = folders(server)
@@ -132,6 +146,8 @@ def make(server, reason, report=lambda _: None, protect=None):
                 for folder, dirs, files in os.walk(top):
                     dirs.sort()
                     for f in sorted(files):
+                        if f in server.d.get("backup_skip", []):
+                            continue
                         full = os.path.join(folder, f)
                         inside = f"{n}/" + os.path.relpath(full, top).replace(os.sep, "/")
                         try:

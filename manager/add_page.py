@@ -110,9 +110,9 @@ class ServerDialog(W.QDialog):
         stock = [s.lower() for s in self.game.get("stock_scripts", [])]
         for n in names:
             box.addItem(n + ("  (comes with the game, so updates overwrite it)" if n.lower() in stock else ""), n)
-        if self.game.get("needs_script"):
+        if self.game.get("needs_script") and self.game.get("setup", {}).get("files"):
             box.addItem("Create a new one with the game's usual options", NEW)
-        else:
+        elif not self.game.get("needs_script"):
             box.addItem("None, start the server directly", NONE)
         box.setCurrentIndex(0 if current is None else max(0, names.index(current) if current else box.count() - 1))
 
@@ -161,7 +161,7 @@ class ServerDialog(W.QDialog):
              "install_dir": self.folder.text()}
         if any(s.id != e["id"] and s.name.lower() == e["name"].lower() for s in self.win.servers):
             return W.QMessageBox.warning(self, "Choose another name", f"There's already a server called {e['name']}.")
-        for key in ("backup_folders", "hold_build"):  # chosen on the Backups and Update tabs
+        for key in ("backup_folders", "hold_build", "modpack"):  # chosen on the Backups, Update and Modpack tabs
             if self.old.get(key):
                 e[key] = self.old[key]
         if self.data and self.data.text().strip() not in ("", self.game["data_dir"]["default"]):

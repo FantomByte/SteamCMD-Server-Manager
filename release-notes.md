@@ -1,18 +1,14 @@
-Fixes for problems found while testing 1.7.1 with real servers.
+**New: Minecraft (Java Edition).** Manage servers you already have: vanilla, Paper, Forge, NeoForge and Fabric. Use **Find servers on this PC** on the Add a server page.
 
-- **Backups:** a file the game had partly locked could be saved cut off, and a restore would put that damaged file back.
-  Such a file is now left out, and the backup says so. Restoring an incomplete backup warns you first and keeps your current
-  version of the files it lacks, also for backups made by 1.5.0 to 1.7.1. For a backup you can rely on, stop the server first
-- **Alerts:** a crash within 15 minutes of stopping or restarting a server from the app is now reported too
-- **Copy a server:** a copy of a Palworld server with its own start script now gets its own port. **If you made one with
-  1.7.1,** add `-port=` and another port to the copy's start script, because it uses the same port as the first server
-- **Web portal:** many passwords tried at the same moment no longer get past the limit of 5. It also shows each server's game
-- **Window:** the buttons on the Overview tab are no longer cut off, and the Players tab scrolls instead of overlapping
+- Start, stop and restart, settings, memory limits, commands, who's online, world backups and services. The app has the server save and close before its service stops.
+- **Modpack tab** for NeoForge packs such as All the Mods. It gets the new version ready while the server runs, backs up the world, replaces the pack's folders and starts the server again. Your world, server settings, player lists and memory settings stay.
+- **Extra mods** you added to a pack yourself are put back after each update. The update stops before touching the server if the new version lacks a mod they need.
+- Go back to the version from before the last update.
+- Checking for and downloading packs in the app needs a free CurseForge API key. Without one, choose the zip of server files you downloaded.
 
-The seven games added in 1.7.1 still haven't been tried on real servers. If something doesn't work, please open an issue.
+Good to know:
 
-**To update from 1.7.1,** click the button at the bottom left of the app. If it doesn't find this version, download
-`SteamCMD-Server-Manager.exe` below and replace your copy. Your servers and settings are kept.
-
-The app isn't code-signed, so Windows may warn about it the first time. To open it anyway, click **More info**, then
-**Run anyway**. Needs 64-bit Windows 10 or 11.
+- Add your own mods to the Extra mods list before the first update, or they're left out.
+- Turn on RCON, with a password, for servers that run as a service. Closing those without it hasn't been tested.
+- Downloading with a CurseForge key hasn't been tested with a real key yet.
+- The app can't install new Minecraft servers, or update vanilla, Paper, Forge or Fabric ones.

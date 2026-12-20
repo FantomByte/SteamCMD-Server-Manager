@@ -174,6 +174,55 @@ def edit_ini(raw, changes):
     return bom + (newline.join(lines) + newline).encode(enc)
 
 
+def _unescape(value):
+    """Text from a Java .properties file, where \\: is a colon and \\u00a7 a section sign."""
+    if not isinstance(value, str):
+        return value
+    return re.sub(r"\\(u[0-9a-fA-F]{4}|.)", lambda m: chr(int(m[1][1:], 16)) if len(m[1]) == 5 else
+                  {"n": "\n", "t": "\t", "r": "\r"}.get(m[1], m[1]), value)
+
+
+def _escape_java(value):
+    units = value.replace("\\", "\\\\").replace("\n", "\\n").encode("utf-16-be", "surrogatepass")
+    codes = [int.from_bytes(units[i:i + 2], "big") for i in range(0, len(units), 2)]
+    return "".join(chr(c) if 32 <= c < 127 else f"\\u{c:04X}" for c in codes)
+
+
+def _read_java(path):
+    data, raw = read_ini(path, False)
+    return {s: {k: _unescape(v) for k, v in values.items()} for s, values in data.items()}, raw
+
+
+JVM_MEMORY = re.compile(r"(?<!\S)-(Xm[xs])(\d+[KMG]?)(?!\S)", re.I)
+JVM_COMMENT = re.compile(r"\s*(#|::|rem\b|@?echo\b)", re.I)
+
+
+def read_jvm_memory(path):
+    """{"Xmx": "8G", "Xms": "4G"} from a file of Java options or a start script."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    lines = [line for line in raw.decode("utf-8", "replace").splitlines() if not JVM_COMMENT.match(line)]
+    return {m[1].capitalize(): m[2] for line in lines for m in JVM_MEMORY.finditer(line)}, raw
+
+
+def edit_jvm_memory(raw, changes):
+    lines, wanted = raw.decode("utf-8", "surrogateescape").splitlines(keepends=True), {p[-1]: v for p, v in changes}
+    for key, value in wanted.items():
+        pattern, done = re.compile(rf"(?<!\S)-{key}\d+[KMG]?(?!\S)", re.I), False
+        for i, line in enumerate(lines):
+            if not JVM_COMMENT.match(line) and pattern.search(line):
+                lines[i], done = pattern.sub(f"-{key}{value}", line), True
+        if not done:  # next to the other one, which is there or the app wouldn't show this
+            for i, line in enumerate(lines):
+                m = not JVM_COMMENT.match(line) and JVM_MEMORY.search(line)
+                if m:
+                    lines[i] = line[:m.end()] + f" -{key}{value}" + line[m.end():]
+                    break
+            else:
+                raise ConfigError("Couldn't find where the memory is set.")
+    return "".join(lines).encode("utf-8", "surrogateescape")
+
+
 def _split_options(text):
     """Splits (A=1,B="x,y",C=(p,q)) at its top-level commas."""
     if not (text.startswith("(") and text.endswith(")")):
@@ -684,7 +733,8 @@ class ConfigFile:
         self.backup_root = backup_root
         self.root = spec.get("root", [])
         self.format = spec.get("format", "json")
-        self.read = {"json": read_json, "ini": lambda path: read_ini(path, not spec.get("as_text")),
+        self.read = {"json": read_json, "ini": _read_java if spec.get("java_escapes") else lambda path: read_ini(path, not spec.get("as_text")),
+                     "jvm_memory": read_jvm_memory,
                      "unreal_options": read_options,
                      "xml_properties": read_xml_properties,
                      "script_options": lambda path: read_script_options(path, spec["variable"]),
@@ -692,7 +742,7 @@ class ConfigFile:
                      "xml_elements": self._read_xml_elements}[self.format]
         # Some games keep every value as text, even in a JSON file.
         self.all_text = spec.get("as_text") or self.format in ("xml_properties", "script_options", "batch_options",
-                                                               "xml_elements")
+                                                               "xml_elements", "jvm_memory")
         self.fields = []
         for section in spec["sections"]:
             for f in section["fields"]:
@@ -876,7 +926,11 @@ class ConfigFile:
             if self.all_text:
                 numbers = {tuple(f["path"]) for f in self.fields if f.get("as_number")}
                 changes = [(p, _as_text(int(v) if tuple(p) in numbers else v)) for p, v in changes]
+            if self.spec.get("java_escapes"):
+                changes = [(p, _escape_java(v)) for p, v in changes]
             content = edit_ini(raw, changes)
+        elif self.format == "jvm_memory":
+            content = edit_jvm_memory(raw, changes)
         elif self.format == "unreal_options":
             content = edit_options(raw, changes, self._defaults()[1])
         elif self.format == "xml_properties":

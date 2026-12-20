@@ -20,6 +20,7 @@ from .api_page import ApiPage
 from .config_form import ConfigForm
 from .servers import BASE, ServerError, game_for, load_games, load_servers, make_server
 from .steamcmd_page import SteamCmdPage
+from .modpack_tab import ModpackTab
 from .mods_page import ModsPage
 from .schedule_page import SchedulePage
 from .clone_dialog import CopyDialog
@@ -449,6 +450,10 @@ class ServerPage(W.QWidget):
         self.mods_page = ModsPage(window, server, self) if server.d.get("mods") else None
         if self.mods_page:
             self.tabs.addTab(self.mods_page, "Mods")
+        self.modpack_tab = (ModpackTab(window, server, self) if server.d.get("engine") == "minecraft" and
+                            os.path.isdir(os.path.join(server.dir, "mods")) else None)
+        if self.modpack_tab:
+            self.tabs.addTab(self.modpack_tab, "Modpack")
         self.backups_tab = BackupsTab(window, server, self)
         self.tabs.addTab(self.backups_tab, "Backups")
         self.tabs.addTab(self._service(), "Service")
@@ -888,7 +893,7 @@ class ServerPage(W.QWidget):
             service = snap["service"]
             bits = [f"{snap['state']} for {duration(time.time() - snap['started'])}",
                     *([] if snap.get("players_unknown") else
-                      [f"{len(snap['players'])} online"] if self.tracks_players else
+                      [f"{snap.get('online') if snap.get('online') is not None else len(snap['players'])} online"] if self.tracks_players else
                       [f"{snap['online']} online"] if snap.get("online") is not None else []), f"{snap['memory'] / 2**30:.1f} GB memory",
                     f"{snap['cpu']:.0f}% CPU",
                     "as a service" if service and service["status"] == "running" else "not as a service"]
@@ -901,6 +906,8 @@ class ServerPage(W.QWidget):
             self.api_page.set_state(snap["api"], bool(self.win.job))
         if self.mods_page and (self.mods_page.isVisible() or not self.win.job):
             self.mods_page.refresh()
+        if self.modpack_tab:
+            self.modpack_tab.refresh()
         self.backups_tab.buttons()
         if self.command_box:
             self.command_box.buttons()
@@ -1012,7 +1019,7 @@ class Window(W.QMainWindow):
         return self.icons[key]
 
     def load_art(self):
-        brands = {s.d["brand"]["app"]: s.d["brand"] for s in self.servers if s.d.get("brand")}
+        brands = {s.d["brand"]["app"]: s.d["brand"] for s in self.servers if s.d.get("brand", {}).get("app")}
         self.art.load(brands.values())
 
     def new_art(self, app):

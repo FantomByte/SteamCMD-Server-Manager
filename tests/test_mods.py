@@ -70,6 +70,8 @@ class Tools(Case):
         for name in os.listdir(os.path.join(BASE, "definitions")):
             s = self.server(name[:-5])
             with self.subTest(name):
+                if s.d.get("engine") == "minecraft":
+                    continue  # it has a Modpack tab instead
                 self.assertTrue(s.d["mods"]["note"])
                 tool = modtools.tool(s)
                 if tool:

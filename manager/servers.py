@@ -620,12 +620,17 @@ def make_server(game, entry):
         d["data_dir"] = entry["data_dir"]
     if entry.get("backup_folders"):
         d["backup_folders"] = entry["backup_folders"]
+    if entry.get("modpack"):
+        d["modpack"] = entry["modpack"]
     if isinstance(entry.get("arguments"), list):  # a copy of a server that has no start script, on other ports
         d["arguments"] = entry["arguments"]
     if entry.get("use_script") and d["start_script"]:
         d["needs_script"] = True
     if entry["id"] != game["id"]:  # a second server for a game can't share the first one's service
         d["service"] = {**game.get("service", {}), "name": re.sub(r"[\\/]", "-", d["name"])}
+    if d.get("engine") == "minecraft":
+        from .minecraft import MinecraftServer
+        return MinecraftServer(d)
     return Server(d)
 
 

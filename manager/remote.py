@@ -63,7 +63,12 @@ def run(server, text):
     if not p:
         raise RemoteError(f"{server.name} isn't running.")
     if via == "rcon":
-        port, password = _rcon_settings(server)
+        try:
+            port, password = _rcon_settings(server)
+        except RemoteError:
+            if getattr(server, "console", None) and services.run_typing(p.pid, text):
+                return ""  # it runs in its own window, so RCON isn't needed
+            raise
         try:
             return rcon.command(port, password, text)
         except (OSError, rcon.RconError) as e:

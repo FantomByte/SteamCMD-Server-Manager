@@ -4,7 +4,7 @@ companion tool for managing SteamCMD Dedicated Servers. Can be used to manage ex
 A Windows desktop app that starts, stops, configures and updates dedicated servers, and manages the services that run
 them through [NSSM](https://nssm.cc). It supports Windrose, Satisfactory, Palworld, 7 Days to Die, Core Keeper,
 Space Engineers, StarRupture, Valheim, V Rising, Terraria, Enshrouded, ARK: Survival Ascended, Sons of the Forest,
-Project Zomboid, Conan Exiles, Abiotic Factor and Factorio so far. Any other
+Project Zomboid, Conan Exiles, Abiotic Factor, Factorio and Minecraft (Java Edition) so far. Any other
 dedicated server on Steam can be added by its App ID, with fewer features.
 
 ![A Valheim server's overview, with its players and buttons to start, stop and restart it](docs/overview.png)
@@ -69,6 +69,39 @@ on a PC shares one saves folder. Neither can servers in a Steam library.
 **App settings** on a server's Overview tab changes its name, folder or start script. **Remove from app** leaves the
 server and its files alone. The list is kept in `settings.json`.
 
+## Minecraft
+
+The app manages Java Edition servers you already have: vanilla, Paper, Forge, NeoForge and Fabric. **Find servers on this PC**
+lists folders with a `server.properties` and `eula.txt`, except ones with "backup" in their path. It can't install a new Minecraft
+server, or update vanilla, Paper or Fabric ones.
+
+Stop and restart servers from the app. It has the server save and close first, where NSSM on its own ends it after 1.5 seconds.
+That works best with RCON on (Settings tab, with a password). Without it the app types into the server's window. Don't
+forward the RCON port on your router.
+
+### Updating a modpack
+
+A server with a `mods` folder has a **Modpack** tab. It updates NeoForge packs, such as All the Mods, from the server files
+their makers publish:
+
+1. The new version is unpacked into a folder of its own, your extra mods are added and NeoForge is installed. The server keeps
+   running meanwhile.
+2. The server stops and its world is backed up.
+3. The pack's folders (`config`, `defaultconfigs`, `mods`, `kubejs`, `kubegroovy`, `libraries` and so on) are replaced. The
+   world, `server.properties`, player lists, `user_jvm_args.txt` and `eula.txt` stay.
+4. The server starts again, if it was running.
+
+The last two old versions are kept in `Previous versions` in the server's folder, and **Go back to the previous version** puts the
+newest one back. Changes you made to the pack's own settings are in there too. If a step fails, everything is put back.
+
+**Extra mods** are ones you add to the pack yourself. An update leaves one out if the pack now has it, and stops before touching
+the server if the pack lacks a mod it needs. The progress lists mods that the new version no longer has, because things from them
+disappear from the world.
+
+To check for and download new versions in the app, it needs a free API key from
+[console.curseforge.com](https://console.curseforge.com/). Without one, download the server files from the pack's page and choose
+**Update from a zip…**. The key is kept in `secrets` next to your server list and is only sent to CurseForge.
+
 ## Updating games
 
 The **Game updates** page shows each server's installed and latest build. The app checks with Steam when it opens and every
@@ -96,7 +129,8 @@ Files that only the newer build had are left in place.
 
 Each server has a **Backups** tab. **Back up now** zips the server's worlds, and **Restore…** puts a backup back. What's there
 before a restore is backed up first, so a restore can be undone. A running server is asked to save first if it can be
-(Palworld through its REST API, 7 Days to Die through telnet, Terraria through its console), then copied while it runs. To
+(Palworld through its REST API, 7 Days to Die through telnet, Terraria through its console,
+Minecraft through RCON or its console), then copied while it runs. To
 restore, the server is stopped and started again.
 
 The app knows where each game keeps its worlds, including a save folder set in the start script or settings, such as
@@ -129,6 +163,7 @@ Players are warned beforehand, by default 15, 5 and 1 minutes before, where the 
 | 7 Days to Die | `say` through telnet | Telnet on, which the app needs anyway |
 | V Rising | `announce` through RCON | RCON on, on the Server settings tab |
 | Terraria | `say` in its console | Not running as a service |
+| Minecraft | `say` through RCON, or in its console | RCON on if it runs as a service |
 
 Valheim, Core Keeper, Satisfactory, Space Engineers, Windrose and StarRupture can't be sent messages from outside, so
 they're restarted without a warning.
@@ -158,6 +193,7 @@ Servers that can take commands get a command line under their log (or a **Consol
 | 7 Days to Die | Telnet | Telnet on |
 | Satisfactory | Its API | The app connected on the In-game settings tab |
 | Terraria | Typed into its console | Not running as a service. Answers appear in the log. |
+| Minecraft | RCON, or typed into its console | RCON on if it runs as a service |
 
 The app only ever connects to RCON and telnet on this PC, as neither is encrypted. Don't forward their ports.
 
@@ -199,6 +235,7 @@ The **Mods** tab lists a server's mods. It also installs, updates and turns off 
 | Satisfactory | Satisfactory Mod Loader | From ficsit.app |
 | Terraria | [TShock](https://github.com/Pryaxis/TShock) | None |
 | 7 Days to Die, Core Keeper | None needed | None |
+| Minecraft | See [Updating a modpack](#updating-a-modpack) | Your extra mods are put back after each update |
 | Space Engineers | None needed | None. The game updates its Workshop mods itself |
 
 What was there is copied to the server's backups first, and your mods and settings are kept. If a mod stops the server from
