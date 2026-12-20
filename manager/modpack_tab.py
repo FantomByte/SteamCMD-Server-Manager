@@ -144,6 +144,7 @@ class ModpackTab(W.QWidget):
         if slug and slug != modpack.options(self.server)["slug"]:
             self.newest, self.error = None, ""
             self.keep(slug=slug)
+            self.win.load_art()
         self.buttons()
 
     def enter_key(self):
@@ -158,6 +159,7 @@ class ModpackTab(W.QWidget):
             return W.QMessageBox.warning(self, "Not saved", str(e))
         self.newest, self.error = None, ""
         self.refresh()
+        self.win.load_art()
         if text.strip() and self.check_b.isEnabled():
             self.check()
 

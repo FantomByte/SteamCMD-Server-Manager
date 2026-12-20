@@ -97,6 +97,13 @@ def version_in(name):
     return m.group(1) if m else ""
 
 
+def logo(name):
+    """The address of the pack's logo on CurseForge, or ""."""
+    found = [m for m in _ask("mods/search", gameId=MINECRAFT, classId=MODPACKS, slug=name) if m.get("slug") == name]
+    picture = (found[0].get("logo") or {}) if found else {}
+    return picture.get("thumbnailUrl") or picture.get("url") or ""
+
+
 def latest(name):
     """The newest server files of the pack with this short name."""
     found = [m for m in _ask("mods/search", gameId=MINECRAFT, classId=MODPACKS, slug=name) if m.get("slug") == name]

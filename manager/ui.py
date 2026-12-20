@@ -408,7 +408,7 @@ class ServerPage(W.QWidget):
         layout.setContentsMargins(26, 22, 26, 18)
         head = W.QHBoxLayout()
         head.setSpacing(16)
-        self.brand, self.picture = server.d.get("brand", {}), W.QLabel()
+        self.brand, self.picture = window.brand(server), W.QLabel()
         head.addWidget(self.picture, 0, QtCore.Qt.AlignTop)
         self.setStyleSheet(art.style(art.color_of(self.brand, server.name), theme()["bg"]))
         self.show_art()
@@ -463,6 +463,7 @@ class ServerPage(W.QWidget):
         self.set_buttons()
 
     def show_art(self):
+        self.brand = self.win.brand(self.server)
         self.picture.setPixmap(art.header(self.brand, self.server.name, self.devicePixelRatioF()))
 
     # ---- overview ----
@@ -957,7 +958,7 @@ class Window(W.QMainWindow):
         col.setContentsMargins(10, 16, 10, 12)
         self.nav = W.QListWidget(objectName="nav")
         self.nav.setIconSize(QtCore.QSize(26, 26))
-        self.icons, self.edge = {}, theme()["panel"]
+        self.icons, self.brands, self.edge = {}, {}, theme()["panel"]
         col.addWidget(self.nav, 1)
         if services.is_admin():
             col.addWidget(W.QLabel("Running as administrator", objectName="muted"))
@@ -1012,21 +1013,28 @@ class Window(W.QMainWindow):
             QtCore.QTimer.singleShot(0, lambda: W.QMessageBox.warning(
                 self, "Some servers couldn't be loaded", "\n".join(errors)))
 
+    def brand(self, server):
+        """The server's brand, worked out once: a Minecraft server's depends on its files."""
+        if server.id not in self.brands:
+            self.brands[server.id] = art.brand_of(server)
+        return self.brands[server.id]
+
     def icon(self, server, state):
-        key = server.id, server.name, STATE_COLORS.get(state, "#d08a1d")
+        brand = self.brand(server)
+        key = server.id, server.name, art.ident(brand), STATE_COLORS.get(state, "#d08a1d")
         if key not in self.icons:
-            self.icons[key] = art.icon(server.d.get("brand", {}), server.name, key[2], self.edge)
+            self.icons[key] = art.icon(brand, server.name, key[3], self.edge)
         return self.icons[key]
 
     def load_art(self):
-        brands = {s.d["brand"]["app"]: s.d["brand"] for s in self.servers if s.d.get("brand", {}).get("app")}
-        self.art.load(brands.values())
+        self.brands.clear()
+        self.art.load([self.brand(s) for s in self.servers])
+        self.new_art("")
 
-    def new_art(self, app):
+    def new_art(self, _):
         self.icons.clear()
         for page in self.pages.values():
-            if page.brand.get("app") == app:
-                page.show_art()
+            page.show_art()
         self.redraw()
 
     def relaunch(self):

@@ -59,6 +59,9 @@ class ConfigForm(W.QWidget):
         self.picker.setVisible(False)
         self.picker.activated.connect(self._picked)
         outer.addWidget(self.picker)
+        self.search = W.QLineEdit(placeholderText="Search settings", clearButtonEnabled=True)
+        self.search.textChanged.connect(self.filter)
+        outer.addWidget(self.search)
         self.warning = W.QLabel(objectName="warning", wordWrap=True)
         self.warning.hide()
         outer.addWidget(self.warning)
@@ -118,7 +121,7 @@ class ConfigForm(W.QWidget):
             return None
 
     def reload(self):
-        self.widgets, self.initial, self.fields = {}, {}, {}
+        self.widgets, self.initial, self.fields, self.rows = {}, {}, {}, []
         self._choose_path()
         self.stamp = self._file_stamp()
         body = W.QWidget()
@@ -145,9 +148,29 @@ class ConfigForm(W.QWidget):
                     s = {**s, "fields": fields}
                     layout.addWidget(self._section(s, values))
                 self.initial = {i: self.value(i) for i in self.widgets}
+        self.nothing = W.QLabel("No settings match.", objectName="muted")
+        layout.addWidget(self.nothing)
         layout.addStretch(1)
         self.scroll.setWidget(body)
+        self.search.setVisible(bool(self.rows))
+        self.filter()
         self.changed()
+
+    def filter(self, *_):
+        """Shows only the settings whose name, description or key has every word typed in the search box."""
+        words = self.search.text().lower().split()
+        shown = set()
+        for box, intro, label, field, text in self.rows:
+            match = all(w in text for w in words)
+            label.setVisible(match)
+            field.setVisible(match)
+            if match:
+                shown.add(box)
+        for box in {r[0] for r in self.rows}:
+            box.setVisible(box in shown)
+            for intro in {r[1] for r in self.rows if r[0] is box and r[1]}:
+                intro.setVisible(not words)
+        self.nothing.setVisible(bool(words) and bool(self.rows) and not shown)
 
     def _section(self, section, values):
         box = W.QGroupBox(section["title"])
@@ -155,21 +178,26 @@ class ConfigForm(W.QWidget):
         form.setFieldGrowthPolicy(W.QFormLayout.AllNonFixedFieldsGrow)
         form.setHorizontalSpacing(24)
         form.setVerticalSpacing(10)
+        intro = None
         if section.get("intro"):
-            form.addRow(W.QLabel(section["intro"], objectName="muted", wordWrap=True))
+            intro = W.QLabel(section["intro"], objectName="muted", wordWrap=True)
+            form.addRow(intro)
         for f in section["fields"]:
             widget = self._widget(f, values.get(f["id"]))
             self.fields[f["id"]], self.widgets[f["id"]] = f, widget
             label = W.QLabel(f["label"])
             label.setMinimumWidth(210)
+            field = widget
             if f.get("help"):
-                column = W.QVBoxLayout()
+                field = W.QWidget()
+                column = W.QVBoxLayout(field)
+                column.setContentsMargins(0, 0, 0, 0)
                 column.setSpacing(3)
                 column.addWidget(widget)
                 column.addWidget(W.QLabel(f["help"], objectName="muted", wordWrap=True))
-                form.addRow(label, column)
-            else:
-                form.addRow(label, widget)
+            form.addRow(label, field)
+            text = " ".join(str(x) for x in (section["title"], f["label"], f.get("help") or "", f["id"], f.get("path") or ""))
+            self.rows.append((box, intro, label, field, text.lower()))
             label.setBuddy(widget.edit if isinstance(widget, SecretEdit) else widget)
         return box
 
