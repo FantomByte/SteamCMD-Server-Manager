@@ -1,0 +1,116 @@
+{
+  "id": "project_zomboid",
+  "name": "Project Zomboid",
+  "brand": {"app": 108600, "icon": "2bd4642ae337e378e7b04a19d19683425c5f81a4", "color": "#b8352e"},
+  "reach": {
+    "ports": [
+      {"setting": {"config": "settings", "field": "DefaultPort"}, "default": 16261, "protocol": "UDP"},
+      {"setting": {"config": "settings", "field": "UDPPort"}, "default": 16262, "protocol": "UDP"}
+    ],
+    "steam": true,
+    "steam_when": {"setting": {"config": "settings", "field": "Public"}, "values": ["true", "True", true]}
+  },
+  "commands": {"via": "console", "examples": ["players", "save", "servermsg \"Hello\"", "showoptions", "reloadoptions"]},
+  "player_actions": {"kick": "kickuser \"{name}\"", "ban": "banuser \"{name}\""},
+  "announce": {"via": "console", "command": "servermsg \"{message}\""},
+  "console": {"save": "save", "stop": "quit"},
+  "mods": {"note": "Project Zomboid gets mods from the Steam Workshop. Add them under Mods on the Settings tab: the server downloads them when it starts, and players get them when they join."},
+  "clone": {"ports": [{"setting": {"config": "settings", "field": "DefaultPort"}, "default": 16261}, {"setting": {"config": "settings", "field": "UDPPort"}, "default": 16262}, {"setting": {"config": "settings", "field": "RCONPort"}, "default": 27015}], "name": [{"config": "settings", "field": "PublicName"}], "rename": {"from_script": "server_name", "files": ["{$home}\\Zomboid\\Server\\{$server_name}.ini", "{$home}\\Zomboid\\Server\\{$server_name}_SandboxVars.lua", "{$home}\\Zomboid\\Server\\{$server_name}_spawnregions.lua", "{$home}\\Zomboid\\Server\\{$server_name}_spawnpoints.lua"], "world": ["{$home}\\Zomboid\\Saves\\Multiplayer\\{$server_name}", "{$home}\\Zomboid\\db\\{$server_name}.db"]}},
+  "saves": [
+    {"path": "{$home}\\Zomboid\\Saves\\Multiplayer\\{$server_name}"},
+    {"path": "{$home}\\Zomboid\\db"}
+  ],
+  "size_gb": 3,
+  "executable": "jre64\\bin\\java.exe",
+  "marker": "StartServer64.bat",
+  "start_script": "StartServer.bat",
+  "needs_script": true,
+  "edit_script": "{$start_script}",
+  "stock_scripts": ["StartServer64.bat", "StartServer64_nosteam.bat", "StartServer32.bat"],
+  "script_program": "StartServer64",
+  "from_script": {"server_name": {"option": "-servername", "default": "servertest", "absent": "servertest"}},
+  "setup": {
+    "files": [{"file": "{script}.bat", "lines": [
+      "@echo off", "cd /d \"%~dp0\"",
+      "call StartServer64.bat -servername {tight_name}"]}]
+  },
+  "after_install": "The first start asks for an admin password in the server's window: type one there twice. Then stop it and check the Settings tab. For players outside your network, forward ports 16261 and 16262 (UDP) on your router.",
+  "steam_app_id": 380870,
+  "branches": [["public", "Stable"], ["unstable", "Unstable"]],
+  "stop_timeout": 120,
+  "service": {
+    "name": "Project Zomboid",
+    "create": false,
+    "note": "Creating this service here is turned off. Project Zomboid keeps its settings and worlds in the Zomboid folder of a Windows user's profile, and asks for an admin password in its window on the first start. As Local System it would start a new world. Create it with NSSM and set your account on its Log on tab."
+  },
+  "folders": [
+    {"label": "Open saves", "path": "{$home}\\Zomboid\\Saves\\Multiplayer"},
+    {"label": "Open settings folder", "path": "{$home}\\Zomboid\\Server"}
+  ],
+  "log": {
+    "path": "{$home}\\Zomboid\\server-console.txt",
+    "important": "SERVER STARTED|fully-connected|\\[disconnect\\]|[Ee]xception|ERROR|[Ss]aving|[Qq]uit|Workshop|[Mm]od ",
+    "ready": "SERVER STARTED",
+    "joined": "\\[fully-connected\\].*?username=\"([^\"]+)\"",
+    "left": "\\[disconnect\\].*?username=\"([^\"]+)\""
+  },
+  "overview": [
+    {"label": "Server name", "config": "settings", "template": "{PublicName}"},
+    {"label": "Settings file", "config": "settings", "template": "{$server_name}.ini"},
+    {"label": "Port", "config": "settings", "template": "{DefaultPort}"},
+    {"label": "Player limit", "config": "settings", "template": "{MaxPlayers}"}
+  ],
+  "configs": [
+    {
+      "id": "settings",
+      "title": "Settings",
+      "format": "ini",
+      "as_text": true,
+      "root": [""],
+      "path": "{$home}\\Zomboid\\Server\\{$server_name}.ini",
+      "intro": "These are in {$server_name}.ini in the Zomboid folder of your Windows profile. The server creates the file the first time it starts. Zombies, loot and the like are in {$server_name}_SandboxVars.lua next to it.",
+      "sections": [
+        {
+          "title": "Server",
+          "fields": [
+            {"key": "PublicName", "label": "Server name", "type": "text"},
+            {"key": "PublicDescription", "label": "Description", "type": "text"},
+            {"key": "Public", "label": "Show in the server list", "type": "bool"},
+            {"key": "Password", "label": "Password to join", "type": "secret"},
+            {"key": "Open", "label": "Anyone can join", "type": "bool", "help": "Off: only players with an account on the server can join. Admins add them."},
+            {"key": "MaxPlayers", "label": "Player limit", "type": "int", "min": 1, "max": 100},
+            {"key": "ServerWelcomeMessage", "label": "Welcome message", "type": "text"}
+          ]
+        },
+        {
+          "title": "Game",
+          "fields": [
+            {"key": "PVP", "label": "Players can hurt each other", "type": "bool"},
+            {"key": "PauseEmpty", "label": "Pause while nobody is playing", "type": "bool"},
+            {"key": "GlobalChat", "label": "Global chat", "type": "bool"},
+            {"key": "SaveWorldEveryMinutes", "label": "Minutes between saves", "type": "int", "min": 0, "max": 1440, "help": "0 saves only when the server stops."},
+            {"key": "Map", "label": "Map", "type": "text", "help": "Map folders with semicolons between them. Usually Muldraugh, KY."}
+          ]
+        },
+        {
+          "title": "Mods",
+          "intro": "Players download Workshop mods when they join. Both lists use semicolons between items.",
+          "fields": [
+            {"key": "WorkshopItems", "label": "Workshop IDs", "type": "text", "help": "The number at the end of each mod's Workshop page address."},
+            {"key": "Mods", "label": "Mod IDs", "type": "text", "help": "The Mod ID each mod's Workshop page lists. A Workshop item can hold several."}
+          ]
+        },
+        {
+          "title": "Network",
+          "fields": [
+            {"key": "DefaultPort", "label": "Port", "type": "int", "min": 1, "max": 65535, "help": "Forward it as UDP on your router."},
+            {"key": "UDPPort", "label": "Second port", "type": "int", "min": 1, "max": 65535, "help": "Forward this as UDP too."},
+            {"key": "SteamVAC", "label": "Steam anti-cheat (VAC)", "type": "bool"},
+            {"key": "RCONPort", "label": "RCON port", "type": "int", "min": 1, "max": 65535},
+            {"key": "RCONPassword", "label": "RCON password", "type": "secret", "help": "RCON is off while this is empty. This app doesn't need it."}
+          ]
+        }
+      ]
+    }
+  ]
+}

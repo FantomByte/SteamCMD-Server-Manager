@@ -278,9 +278,15 @@ def changing(put, undo, ops=()):
         raise
 
 
+def copy_needed():
+    """The web portal's task runs the same copy."""
+    portal = settings.get("portal")
+    return wanted() or bool(isinstance(portal, dict) and portal.get("on"))
+
+
 def refresh_copy(force=False):
     """Gives the task the same version as the app. A running copy can be renamed but not replaced, and ends by itself."""
-    if not paths.FROZEN or not (force or wanted()) or _identity(sys.executable) == _identity(COPY):
+    if not paths.FROZEN or not (force or copy_needed()) or _identity(sys.executable) == _identity(COPY):
         return
     new, old = COPY + ".new", COPY + ".old"
     shutil.copy2(sys.executable, new)

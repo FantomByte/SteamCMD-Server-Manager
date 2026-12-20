@@ -1,0 +1,125 @@
+{
+  "id": "ark_survival_ascended",
+  "name": "ARK: Survival Ascended",
+  "brand": {"app": 2399830, "icon": "655cc2012105979c2b8e4821d568351c86b22be7", "color": "#4a9bd6"},
+  "reach": {
+    "ports": [
+      {"setting": {"config": "options", "field": "port"}, "default": 7777, "protocol": "UDP"},
+      {"setting": {"config": "options", "field": "port"}, "default": 7777, "protocol": "UDP", "offset": 1}
+    ],
+    "note": "ARK: Survival Ascended lists servers through Epic's service, not Steam's, so the app can't ask whether it's listed."
+  },
+  "rcon": {"config": "settings", "enabled": "RCONEnabled", "port": "RCONPort", "password": "ServerAdminPassword", "default_port": 27020},
+  "commands": {"via": "rcon", "examples": ["ListPlayers", "SaveWorld", "ServerChat Hello", "DestroyWildDinos"]},
+  "announce": {"command": "ServerChat {message}"},
+  "save_command": "SaveWorld",
+  "exit_command": "DoExit",
+  "mods": {"note": "ARK: Survival Ascended gets mods from CurseForge. Add their project IDs under Mods on the Start options tab: the server downloads them when it starts, and players get them when they join."},
+  "clone": {"ports": [{"setting": {"config": "options", "field": "port"}, "default": 7777}, {"setting": {"config": "settings", "field": "RCONPort"}, "default": 27020}], "name": [{"config": "settings", "field": "SessionName"}], "note": "ARK also uses the port after the game port, so the copy's ports are moved by at least 2.", "span": 2},
+  "saves": [{"path": "ShooterGame\\Saved\\SavedArks"}],
+  "size_gb": 15,
+  "executable": "ShooterGame\\Binaries\\Win64\\ArkAscendedServer.exe",
+  "start_script": "StartServer.bat",
+  "needs_script": true,
+  "edit_script": "{$start_script}",
+  "setup": {
+    "files": [{"file": "{script}.bat", "lines": [
+      "@echo off", "cd /d \"%~dp0\"",
+      "ShooterGame\\Binaries\\Win64\\ArkAscendedServer.exe TheIsland_WP?listen -port=7777 -WinLiveMaxPlayers=10 -servergamelog"]}],
+    "values": {"settings": {"SessionName": "{name}", "ServerAdminPassword": "{password}", "RCONEnabled": true, "RCONPort": 27020}}
+  },
+  "after_install": "It has a random admin password, which you can see on the Settings tab. The map is the first word after the program in the start script: TheIsland_WP until you change it. For players outside your network, forward ports 7777 and 7778 (UDP) on your router.",
+  "steam_app_id": 2430930,
+  "stop_timeout": 120,
+  "service": {"name": "ARK Survival Ascended", "description": "ARK: Survival Ascended dedicated server"},
+  "log": {
+    "path": "ShooterGame\\Saved\\Logs\\ShooterGame.log",
+    "tidy": [
+      ["^\\[\\d{4}\\.(\\d\\d)\\.(\\d\\d)-(\\d\\d)\\.(\\d\\d)\\.(\\d\\d):\\d+\\]\\[[\\s\\d]+\\]", "\\1-\\2 \\3:\\4:\\5  "]
+    ],
+    "note": "Times are in UTC, as ARK writes them.",
+    "important": "^(?!.*\\[Callstack\\]).*(?:Error:|Fatal|joined this ARK|left this ARK|completed startup|Waiting commands for|exit requested|Saving world|World Save Complete|Commandline:)",
+    "ready": "Server has completed startup and is now advertising for join|Waiting commands for 127\\.0\\.0\\.1:",
+    "joined": "^(?:.*?\\d{4}\\.\\d\\d\\.\\d\\d_[\\d.]+: )?(.+?)(?: \\[UniqueNetId[^\\]]*\\])? joined this ARK!",
+    "left": "^(?:.*?\\d{4}\\.\\d\\d\\.\\d\\d_[\\d.]+: )?(.+?)(?: \\[UniqueNetId[^\\]]*\\])? left this ARK!"
+  },
+  "overview": [
+    {"label": "Server name", "config": "settings", "template": "{SessionName}"},
+    {"label": "Port", "config": "options", "template": "{port}"},
+    {"label": "Player limit", "config": "options", "template": "{WinLiveMaxPlayers}"}
+  ],
+  "configs": [
+    {
+      "id": "options",
+      "title": "Start options",
+      "format": "batch_options",
+      "path": "{$start_script}",
+      "program": "ArkAscendedServer",
+      "separator": "=",
+      "intro": "These are the options in your start script, {$start_script}. The map is the first word after the program, such as TheIsland_WP?listen. Change it with Edit start script on the Overview tab.",
+      "hidden": [["servergamelog"], ["oldconsole"]],
+      "sections": [
+        {
+          "title": "Start script",
+          "fields": [
+            {"key": "port", "label": "Port", "type": "int", "min": 1, "max": 65534, "default": 7777, "help": "ARK also uses the next port up. Forward both as UDP on your router."},
+            {"key": "WinLiveMaxPlayers", "label": "Player limit", "type": "int", "min": 1, "max": 255, "default": 70},
+            {"key": "NoBattlEye", "label": "Turn off BattlEye anti-cheat", "type": "bool", "default": false},
+            {"key": "mods", "label": "Mods", "type": "text", "default": "", "pattern": "|\\d+(,\\d+)*", "pattern_help": "Mods are CurseForge project IDs with commas between them and no spaces.", "help": "CurseForge project IDs, with commas between them. The server downloads them when it starts, and players get them when they join."},
+            {"key": "clusterid", "label": "Cluster ID", "type": "text", "default": "", "help": "Servers with the same cluster ID let players move between them."}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "title": "Settings",
+      "format": "ini",
+      "path": "ShooterGame\\Saved\\Config\\WindowsServer\\GameUserSettings.ini",
+      "create": {},
+      "intro": "These are in GameUserSettings.ini. Settings that aren't in it yet use the game's defaults, and are only added if you change them.",
+      "rules": [
+        {"type": "flag_matches_text", "flag": "RCONEnabled", "text": "ServerAdminPassword", "flag_only": "RCON is on, but there's no admin password. ARK needs one for RCON."}
+      ],
+      "sections": [
+        {
+          "title": "Server",
+          "fields": [
+            {"path": ["SessionSettings", "SessionName"], "label": "Server name", "type": "text"},
+            {"path": ["ServerSettings", "ServerPassword"], "label": "Password to join", "type": "secret"},
+            {"path": ["ServerSettings", "ServerAdminPassword"], "label": "Admin password", "type": "secret", "help": "For admin commands in the game, and for RCON."},
+            {"path": ["ServerSettings", "ServerPVE"], "label": "PvE (no fighting other players)", "type": "bool", "default": false}
+          ]
+        },
+        {
+          "title": "Remote console (RCON)",
+          "intro": "Lets this app send commands and save the world before stopping it. Don't forward its port on your router.",
+          "fields": [
+            {"path": ["ServerSettings", "RCONEnabled"], "label": "Turn on", "type": "bool", "default": false},
+            {"path": ["ServerSettings", "RCONPort"], "label": "Port", "type": "int", "min": 1, "max": 65535, "default": 27020}
+          ]
+        },
+        {
+          "title": "Rates",
+          "intro": "1 is normal and 2 is double.",
+          "fields": [
+            {"path": ["ServerSettings", "XPMultiplier"], "label": "Experience", "type": "float", "min": 0, "default": 1},
+            {"path": ["ServerSettings", "TamingSpeedMultiplier"], "label": "Taming speed", "type": "float", "min": 0, "default": 1},
+            {"path": ["ServerSettings", "HarvestAmountMultiplier"], "label": "Resources gathered", "type": "float", "min": 0, "default": 1},
+            {"path": ["ServerSettings", "DayCycleSpeedScale"], "label": "Day and night speed", "type": "float", "min": 0, "default": 1},
+            {"path": ["ServerSettings", "DifficultyOffset"], "label": "Difficulty", "type": "float", "min": 0, "max": 1, "default": 1, "help": "0 to 1. Together with the next setting, it sets the highest level of wild creatures."},
+            {"path": ["ServerSettings", "OverrideOfficialDifficulty"], "label": "Difficulty override", "type": "float", "min": 0, "default": 0, "help": "5 gives wild creatures up to level 150, like official servers. 0 leaves it to the setting above."}
+          ]
+        },
+        {
+          "title": "Display",
+          "fields": [
+            {"path": ["ServerSettings", "AllowThirdPersonPlayer"], "label": "Third-person view", "type": "bool", "default": true},
+            {"path": ["ServerSettings", "ShowMapPlayerLocation"], "label": "Show players on their map", "type": "bool", "default": true},
+            {"path": ["ServerSettings", "ServerCrosshair"], "label": "Crosshair", "type": "bool", "default": true}
+          ]
+        }
+      ]
+    }
+  ]
+}

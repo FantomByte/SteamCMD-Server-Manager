@@ -1,0 +1,126 @@
+{
+  "id": "abiotic_factor",
+  "name": "Abiotic Factor",
+  "brand": {"app": 427410, "icon": "789cca4e4e51a6649f5728d870d3a602e3c453fe", "color": "#d6a02c"},
+  "reach": {
+    "ports": [
+      {"setting": {"config": "options", "field": "PORT"}, "default": 7777, "protocol": "UDP"},
+      {"setting": {"config": "options", "field": "QueryPort"}, "default": 27015, "protocol": "UDP"}
+    ],
+    "steam": true
+  },
+  "mods": {"note": "Abiotic Factor gets mods from mod.io. Add -Mods= with their IDs, separated by semicolons, to the start script with Edit start script on the Overview tab."},
+  "clone": {"ports": [{"setting": {"config": "options", "field": "PORT"}, "default": 7777}, {"setting": {"config": "options", "field": "QueryPort"}, "default": 27015}], "name": [{"config": "options", "field": "SteamServerName"}]},
+  "saves": [{"path": "AbioticFactor\\Saved\\SaveGames\\Server"}],
+  "size_gb": 4,
+  "executable": "AbioticFactor\\Binaries\\Win64\\AbioticFactorServer-Win64-Shipping.exe",
+  "start_script": "StartServer.bat",
+  "needs_script": true,
+  "edit_script": "{$start_script}",
+  "from_script": {"world": {"option": "-WorldSaveName", "default": "Cascade", "absent": "Cascade"}},
+  "setup": {
+    "files": [{"file": "{script}.bat", "lines": [
+      "@echo off", "cd /d \"%~dp0\"",
+      "AbioticFactor\\Binaries\\Win64\\AbioticFactorServer-Win64-Shipping.exe -log -newconsole -useperfthreads -NoAsyncLoadingThread -MaxServerPlayers=6 -PORT=7777 -QueryPort=27015 -AdminPassword={password} -SteamServerName=\"{name}\" -WorldSaveName=Cascade"]}]
+  },
+  "after_install": "It has no password to join yet, and a random admin password, which you can see on the Settings tab. For players outside your network, forward ports 7777 and 27015 (UDP) on your router.",
+  "steam_app_id": 2857200,
+  "stop_timeout": 60,
+  "service": {"name": "Abiotic Factor", "description": "Abiotic Factor dedicated server"},
+  "folders": [{"label": "Open saves", "path": "AbioticFactor\\Saved\\SaveGames\\Server\\Worlds"}],
+  "log": {
+    "path": "AbioticFactor\\Saved\\Logs\\AbioticFactor.log",
+    "tidy": [
+      ["^\\[\\d{4}\\.(\\d\\d)\\.(\\d\\d)-(\\d\\d)\\.(\\d\\d)\\.(\\d\\d):\\d+\\]\\[[\\s\\d]+\\]", "\\1-\\2 \\3:\\4:\\5  "]
+    ],
+    "note": "Times are in UTC, as Abiotic Factor writes them.",
+    "important": "^(?!.*\\[Callstack\\]).*(?:Error:|Fatal|Join succeeded|Engine is initialized|exit requested|listening on port|[Ss]aved? (?:game|world))",
+    "ready": "Engine is initialized",
+    "joined": "Join succeeded: (.+)$"
+  },
+  "overview": [
+    {"label": "Server name", "config": "options", "template": "{SteamServerName}"},
+    {"label": "World", "config": "options", "template": "{WorldSaveName}"},
+    {"label": "Port", "config": "options", "template": "{PORT}"},
+    {"label": "Player limit", "config": "options", "template": "{MaxServerPlayers}"}
+  ],
+  "configs": [
+    {
+      "id": "options",
+      "title": "Settings",
+      "format": "batch_options",
+      "path": "{$start_script}",
+      "program": "AbioticFactorServer-Win64-Shipping",
+      "separator": "=",
+      "intro": "These are the options in your start script, {$start_script}. Ones that aren't in it yet show the game's default, and are only added if you change them.",
+      "hidden": [["log"], ["newconsole"], ["useperfthreads"], ["NoAsyncLoadingThread"], ["DisableAsyncLoadingThread"]],
+      "sections": [
+        {
+          "title": "Server",
+          "fields": [
+            {"key": "SteamServerName", "label": "Server name", "type": "text", "default": ""},
+            {"key": "ServerPassword", "label": "Password to join", "type": "secret", "default": ""},
+            {"key": "AdminPassword", "label": "Admin password", "type": "secret", "default": "", "help": "Players who type it in the game become admins. Empty turns that off."},
+            {"key": "MaxServerPlayers", "label": "Player limit", "type": "int", "min": 1, "max": 24, "default": 6, "help": "The developers advise against more than 6."},
+            {"key": "WorldSaveName", "label": "World", "type": "text", "default": "Cascade", "pattern": "[A-Za-z0-9_-]+", "pattern_help": "The world name can only have letters, digits, _ and -.", "help": "A name you haven't used starts a new world."}
+          ]
+        },
+        {
+          "title": "Network",
+          "fields": [
+            {"key": "PORT", "label": "Port", "type": "int", "min": 1, "max": 65535, "default": 7777, "help": "Forward it as UDP on your router."},
+            {"key": "QueryPort", "label": "Query port", "type": "int", "min": 1, "max": 65535, "default": 27015, "help": "For the server list. Forward it as UDP too."}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sandbox",
+      "title": "World rules",
+      "format": "ini",
+      "path": "AbioticFactor\\Saved\\SaveGames\\Server\\Worlds\\{$world}\\SandboxSettings.ini",
+      "create": {},
+      "intro": "These are in the world's SandboxSettings.ini, for the world {$world}. Settings that aren't in it yet use the game's defaults. The server reads them when it starts.",
+      "sections": [
+        {
+          "title": "World",
+          "intro": "1 is normal and 2 is double.",
+          "fields": [
+            {"path": ["SandboxSettings", "LootRespawnEnabled"], "label": "Loot comes back", "type": "bool", "default": false},
+            {"path": ["SandboxSettings", "PowerSocketsOffAtNight"], "label": "Power sockets off at night", "type": "bool", "default": true},
+            {"path": ["SandboxSettings", "DayNightCycleState"], "label": "Day and night", "type": "choice", "options": [[0, "Normal"], [1, "Always day"], [2, "Always night"]], "default": 0},
+            {"path": ["SandboxSettings", "DayNightCycleSpeedMultiplier"], "label": "Day speed", "type": "float", "min": 0, "default": 1.0},
+            {"path": ["SandboxSettings", "FoodSpoilSpeedMultiplier"], "label": "Food spoiling", "type": "float", "min": 0, "default": 1.0},
+            {"path": ["SandboxSettings", "HomeWorlds"], "label": "Home worlds", "type": "bool", "default": true}
+          ]
+        },
+        {
+          "title": "Enemies",
+          "fields": [
+            {"path": ["SandboxSettings", "EnemySpawnRate"], "label": "Enemy numbers", "type": "float", "min": 0, "default": 1.0},
+            {"path": ["SandboxSettings", "EnemyHealthMultiplier"], "label": "Enemy health", "type": "float", "min": 0, "default": 1.0},
+            {"path": ["SandboxSettings", "EnemyPlayerDamageMultiplier"], "label": "Enemy damage to players", "type": "float", "min": 0, "default": 1.0},
+            {"path": ["SandboxSettings", "EnemyDeployableDamageMultiplier"], "label": "Enemy damage to things you build", "type": "float", "min": 0, "default": 1.0},
+            {"path": ["SandboxSettings", "DetectionSpeedMultiplier"], "label": "How fast enemies notice you", "type": "float", "min": 0, "default": 1.0}
+          ]
+        },
+        {
+          "title": "Players",
+          "fields": [
+            {"path": ["SandboxSettings", "DamageToAlliesMultiplier"], "label": "Friendly fire damage", "type": "float", "min": 0, "default": 0.5},
+            {"path": ["SandboxSettings", "HungerSpeedMultiplier"], "label": "Hunger", "type": "float", "min": 0, "default": 1.0},
+            {"path": ["SandboxSettings", "ThirstSpeedMultiplier"], "label": "Thirst", "type": "float", "min": 0, "default": 1.0},
+            {"path": ["SandboxSettings", "FatigueSpeedMultiplier"], "label": "Tiredness", "type": "float", "min": 0, "default": 1.0},
+            {"path": ["SandboxSettings", "PlayerXPGainMultiplier"], "label": "Experience", "type": "float", "min": 0, "default": 1.0},
+            {"path": ["SandboxSettings", "ItemStackSizeMultiplier"], "label": "Stack size", "type": "float", "min": 0, "default": 1.0},
+            {"path": ["SandboxSettings", "ItemWeightMultiplier"], "label": "Item weight", "type": "float", "min": 0, "default": 1.0},
+            {"path": ["SandboxSettings", "ItemDurabilityMultiplier"], "label": "Item durability", "type": "float", "min": 0, "default": 1.0},
+            {"path": ["SandboxSettings", "DeathPenalties"], "label": "Death penalty (0 to 5)", "type": "int", "min": 0, "max": 5, "default": 1},
+            {"path": ["SandboxSettings", "ShowDeathMessages"], "label": "Show death messages", "type": "bool", "default": true},
+            {"path": ["SandboxSettings", "AllowCharacterReset"], "label": "Players can reset their character", "type": "bool", "default": true}
+          ]
+        }
+      ]
+    }
+  ]
+}

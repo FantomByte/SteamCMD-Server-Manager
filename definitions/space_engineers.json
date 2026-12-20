@@ -3,6 +3,7 @@
   "name": "Space Engineers",
   "brand": {"app": 244850, "icon": "f9856a90000d88e9a89441a7381fe9877e91eaca", "color": "#3f7fb5"},
   "reach": {"ports": [{"setting": {"config": "server", "field": "ServerPort"}, "default": 27016, "protocol": "UDP"}], "steam": true},
+  "clone": {"ports": [{"setting": {"config": "server", "field": "ServerPort"}, "default": 27016}, {"setting": {"config": "server", "field": "SteamPort"}, "default": 8766}], "name": [{"config": "server", "field": "ServerName"}], "template": "Space Engineers needs the world it's told to load, so a copy always takes the world with it."},
   "saves": [{"path": "{$data_dir}\\Saves"}],
   "mods": {
     "note": "Space Engineers downloads its mods from the Steam Workshop and keeps them up to date by itself, so there's no tool to install. Each world lists the ones it uses in its Sandbox_config.sbc.",

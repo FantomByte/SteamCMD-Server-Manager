@@ -1,0 +1,141 @@
+{
+  "id": "conan_exiles",
+  "name": "Conan Exiles",
+  "brand": {"app": 440900, "icon": "399859f8bdaeef066f14029d5f1910960545fbd9", "color": "#c9a25a"},
+  "reach": {
+    "ports": [
+      {"setting": {"config": "engine", "field": "Port"}, "default": 7777, "protocol": "UDP"},
+      {"setting": {"config": "engine", "field": "Port"}, "default": 7777, "protocol": "UDP", "offset": 1},
+      {"setting": {"config": "engine", "field": "GameServerQueryPort"}, "default": 27015, "protocol": "UDP"}
+    ],
+    "steam": true
+  },
+  "rcon": {"config": "game", "enabled": "RconEnabled", "port": "RconPort", "password": "RconPassword", "default_port": 25575},
+  "commands": {"via": "rcon", "examples": ["listplayers", "broadcast Hello"]},
+  "announce": {"command": "broadcast {message}"},
+  "mods": {"list": "ConanSandbox\\Mods", "note": "Conan Exiles loads the .pak files listed in modlist.txt in the mods folder, one per line. Players get them from the Steam Workshop when they join, so forward port 7777 (TCP) too."},
+  "clone": {"ports": [{"setting": {"config": "engine", "field": "Port"}, "default": 7777}, {"setting": {"config": "engine", "field": "GameServerQueryPort"}, "default": 27015}, {"setting": {"config": "game", "field": "RconPort"}, "default": 25575}], "name": [{"config": "engine", "field": "ServerName"}], "world": ["ConanSandbox\\Saved\\game.db", "ConanSandbox\\Saved\\game_backup_*.db"]},
+  "saves": [{"path": "ConanSandbox\\Saved"}],
+  "size_gb": 10,
+  "executable": "ConanSandbox\\Binaries\\Win64\\ConanSandboxServer-Win64-Shipping.exe",
+  "launcher": "ConanSandboxServer.exe",
+  "arguments": ["-log"],
+  "edit_script": "{$start_script}",
+  "setup": {
+    "values": {
+      "engine": {"ServerName": "{name}"},
+      "settings": {"AdminPassword": "{password}"},
+      "game": {"RconEnabled": true, "RconPassword": "{password}", "RconPort": 25575}
+    }
+  },
+  "after_install": "It has a random admin password, which you can see on the Settings tab. For players outside your network, forward ports 7777 and 7778 and 27015 (UDP) on your router. With mods, forward 7777 (TCP) too.",
+  "steam_app_id": 443030,
+  "stop_timeout": 60,
+  "service": {"name": "Conan Exiles", "description": "Conan Exiles dedicated server"},
+  "log": {
+    "path": "ConanSandbox\\Saved\\Logs\\ConanSandbox.log",
+    "tidy": [
+      ["^\\[\\d{4}\\.(\\d\\d)\\.(\\d\\d)-(\\d\\d)\\.(\\d\\d)\\.(\\d\\d):\\d+\\]\\[[\\s\\d]+\\]", "\\1-\\2 \\3:\\4:\\5  "]
+    ],
+    "note": "Times are in UTC, as Conan Exiles writes them.",
+    "important": "^(?!.*\\[Callstack\\]).*(?:Error:|Fatal|Join succeeded|Started SourceServerQueries|Engine is initialized|exit requested|listening on port)",
+    "ready": "Engine is initialized|Started SourceServerQueries",
+    "joined": "Join succeeded: (.+)$"
+  },
+  "overview": [
+    {"label": "Server name", "config": "engine", "template": "{ServerName}"},
+    {"label": "Port", "config": "engine", "template": "{Port}"},
+    {"label": "Player limit", "config": "game", "template": "{MaxPlayers}"}
+  ],
+  "configs": [
+    {
+      "id": "engine",
+      "title": "Server",
+      "format": "ini",
+      "path": "ConanSandbox\\Saved\\Config\\WindowsServer\\Engine.ini",
+      "create": {},
+      "intro": "These are in Engine.ini. Settings that aren't in it yet use the game's defaults, and are only added if you change them.",
+      "sections": [
+        {
+          "title": "Server",
+          "fields": [
+            {"path": ["OnlineSubsystem", "ServerName"], "label": "Server name", "type": "text"},
+            {"path": ["OnlineSubsystem", "ServerPassword"], "label": "Password to join", "type": "secret"}
+          ]
+        },
+        {
+          "title": "Network",
+          "fields": [
+            {"path": ["URL", "Port"], "label": "Port", "type": "int", "min": 1, "max": 65534, "default": 7777, "help": "Conan Exiles also uses the next port up. Forward both as UDP on your router."},
+            {"path": ["OnlineSubsystemSteam", "GameServerQueryPort"], "label": "Query port", "type": "int", "min": 1, "max": 65535, "default": 27015, "help": "For the server list. Forward it as UDP too."}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "game",
+      "title": "Players and RCON",
+      "format": "ini",
+      "path": "ConanSandbox\\Saved\\Config\\WindowsServer\\Game.ini",
+      "create": {},
+      "rules": [
+        {"type": "flag_matches_text", "flag": "RconEnabled", "text": "RconPassword", "flag_only": "RCON is on, but it has no password. Enter one, or turn RCON off."}
+      ],
+      "sections": [
+        {
+          "title": "Players",
+          "fields": [
+            {"path": ["/Script/Engine.GameSession", "MaxPlayers"], "label": "Player limit", "type": "int", "min": 1, "max": 70, "default": 40}
+          ]
+        },
+        {
+          "title": "Remote console (RCON)",
+          "intro": "Lets this app send commands and messages. Don't forward its port on your router.",
+          "fields": [
+            {"path": ["RconPlugin", "RconEnabled"], "label": "Turn on", "type": "bool", "default": false},
+            {"path": ["RconPlugin", "RconPort"], "label": "Port", "type": "int", "min": 1, "max": 65535, "default": 25575},
+            {"path": ["RconPlugin", "RconPassword"], "label": "Password", "type": "secret"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "title": "Game rules",
+      "format": "ini",
+      "path": "ConanSandbox\\Saved\\Config\\WindowsServer\\ServerSettings.ini",
+      "create": {},
+      "intro": "These are in ServerSettings.ini. Admins can change many more in the game, from the server settings menu.",
+      "sections": [
+        {
+          "title": "Server",
+          "fields": [
+            {"path": ["ServerSettings", "AdminPassword"], "label": "Admin password", "type": "secret", "help": "Type it in the game's settings menu to become an admin."},
+            {"path": ["ServerSettings", "ServerMessageOfTheDay"], "label": "Message of the day", "type": "text"},
+            {"path": ["ServerSettings", "ServerRegion"], "label": "Region", "type": "choice", "options": [[0, "Europe"], [1, "North America"], [2, "Asia"], [3, "Oceania"], [4, "South America"], [5, "Japan"]], "default": 1},
+            {"path": ["ServerSettings", "MaxNudity"], "label": "Nudity", "type": "choice", "options": [[0, "None"], [1, "Partial"], [2, "Full"]], "default": 0}
+          ]
+        },
+        {
+          "title": "Fighting",
+          "fields": [
+            {"path": ["ServerSettings", "PVPEnabled"], "label": "Players can fight each other", "type": "bool", "default": false},
+            {"path": ["ServerSettings", "CanDamagePlayerOwnedStructures"], "label": "Players' buildings can be damaged", "type": "bool", "default": false},
+            {"path": ["ServerSettings", "FriendlyFireDamageMultiplier"], "label": "Friendly fire damage", "type": "float", "min": 0, "default": 0.25}
+          ]
+        },
+        {
+          "title": "Rates",
+          "intro": "1 is normal and 2 is double.",
+          "fields": [
+            {"path": ["ServerSettings", "PlayerXPRateMultiplier"], "label": "Experience", "type": "float", "min": 0, "default": 1},
+            {"path": ["ServerSettings", "HarvestAmountMultiplier"], "label": "Resources gathered", "type": "float", "min": 0, "default": 1},
+            {"path": ["ServerSettings", "DurabilityMultiplier"], "label": "Equipment wear", "type": "float", "min": 0, "default": 1},
+            {"path": ["ServerSettings", "DayCycleSpeedScale"], "label": "Day speed", "type": "float", "min": 0, "default": 1},
+            {"path": ["ServerSettings", "NightTimeSpeedScale"], "label": "Night speed", "type": "float", "min": 0, "default": 1}
+          ]
+        }
+      ]
+    }
+  ]
+}

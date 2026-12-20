@@ -1,0 +1,137 @@
+{
+  "id": "sons_of_the_forest",
+  "name": "Sons of the Forest",
+  "brand": {"app": 1326470, "icon": "bd28fe592b339cff5a3eef743f31e3166c984c68", "color": "#7a9a55"},
+  "reach": {
+    "ports": [
+      {"setting": {"config": "server", "field": "GamePort"}, "default": 8766, "protocol": "UDP"},
+      {"setting": {"config": "server", "field": "QueryPort"}, "default": 27016, "protocol": "UDP"},
+      {"setting": {"config": "server", "field": "BlobSyncPort"}, "default": 9700, "protocol": "UDP"}
+    ],
+    "steam": true
+  },
+  "player_lists": [
+    {"id": "owners", "label": "Owners", "path": "{$data}\\ownerswhitelist.txt", "help": "Owners have every admin right. Steam IDs, one per line: the 17-digit number on a player's Steam profile page, such as 76561198000000000. Lines starting with # are notes."}
+  ],
+  "mods": {"note": "Sons of the Forest has no official mod support, and the dedicated server doesn't load mods."},
+  "clone": {"ports": [{"setting": {"config": "server", "field": "GamePort"}, "default": 8766}, {"setting": {"config": "server", "field": "QueryPort"}, "default": 27016}, {"setting": {"config": "server", "field": "BlobSyncPort"}, "default": 9700}], "name": [{"config": "server", "field": "ServerName"}]},
+  "saves": [{"path": "{$data}\\Saves"}],
+  "size_gb": 5,
+  "executable": "SonsOfTheForestDS.exe",
+  "start_script": "StartServer.bat",
+  "needs_script": true,
+  "edit_script": "{$start_script}",
+  "stock_scripts": ["StartSOTFDedicated.bat"],
+  "from_script": {
+    "data": {"option": "-userdatapath", "default": "userdata",
+             "absent": "%USERPROFILE%\\AppData\\LocalLow\\Endnight\\SonsOfTheForestDS"}
+  },
+  "setup": {
+    "files": [
+      {"file": "{script}.bat", "lines": [
+        "@echo off", "cd /d \"%~dp0\"",
+        "SonsOfTheForestDS.exe -userdatapath \"%~dp0userdata\""]},
+      {"file": "userdata\\dedicatedserver.cfg", "lines": [
+        "{",
+        "  \"IpAddress\": \"0.0.0.0\",",
+        "  \"GamePort\": 8766,",
+        "  \"QueryPort\": 27016,",
+        "  \"BlobSyncPort\": 9700,",
+        "  \"ServerName\": \"{name}\",",
+        "  \"MaxPlayers\": 8,",
+        "  \"Password\": \"{password}\",",
+        "  \"LanOnly\": false,",
+        "  \"SaveSlot\": 1,",
+        "  \"SaveMode\": \"Continue\",",
+        "  \"GameMode\": \"Normal\",",
+        "  \"SaveInterval\": 600,",
+        "  \"IdleDayCycleSpeed\": 0.0,",
+        "  \"IdleTargetFramerate\": 5,",
+        "  \"ActiveTargetFramerate\": 60,",
+        "  \"LogFilesEnabled\": true,",
+        "  \"TimestampLogFilenames\": true,",
+        "  \"TimestampLogEntries\": true,",
+        "  \"SkipNetworkAccessibilityTest\": false,",
+        "  \"GameSettings\": {},",
+        "  \"CustomGameModeSettings\": {}",
+        "}"]}
+    ]
+  },
+  "after_install": "It has a random password, which you can see on the Settings tab. For players outside your network, forward ports 8766, 27016 and 9700 (UDP) on your router. The server checks those ports when it starts and stops if they're closed.",
+  "steam_app_id": 2465200,
+  "stop_timeout": 60,
+  "service": {
+    "name": "Sons of the Forest",
+    "description": "Sons of the Forest dedicated server",
+    "note": "If the start script doesn't set -userdatapath, the settings and saves are in the profile of the Windows account that runs the server. Under Local System it would start an empty world."
+  },
+  "folders": [{"label": "Open saves", "path": "{$data}\\Saves"}],
+  "log": {
+    "path": "{$data}\\logs\\sotf_log*.txt",
+    "note": "The server only writes a log if \"Write log files\" is on in its settings.",
+    "important": "#DSL|[Ee]rror|[Ee]xception|[Ss]av(?:e|ed|ing) |[Jj]oin|[Ll]eft|[Dd]isconnect|closed",
+    "ready": "#DSL Dedicated server loaded\\."
+  },
+  "overview": [
+    {"label": "Server name", "config": "server", "template": "{ServerName}"},
+    {"label": "Port", "config": "server", "template": "{GamePort}"},
+    {"label": "Player limit", "config": "server", "template": "{MaxPlayers}"},
+    {"label": "Mode", "config": "server", "template": "{GameMode}"}
+  ],
+  "configs": [
+    {
+      "id": "server",
+      "title": "Settings",
+      "path": "{$data}\\dedicatedserver.cfg",
+      "intro": "These are in {$data}\\dedicatedserver.cfg. The server reads them when it starts.",
+      "sections": [
+        {
+          "title": "Server",
+          "fields": [
+            {"key": "ServerName", "label": "Server name", "type": "text"},
+            {"key": "Password", "label": "Password", "type": "secret", "pattern": ".{0,40}", "pattern_help": "The password can have up to 40 characters."},
+            {"key": "MaxPlayers", "label": "Player limit", "type": "int", "min": 1, "max": 8},
+            {"key": "LanOnly", "label": "Only on this network", "type": "bool"}
+          ]
+        },
+        {
+          "title": "Game",
+          "fields": [
+            {"key": "GameMode", "label": "Mode", "type": "choice", "options": [["Normal", "Normal"], ["Hard", "Hard"], ["HardSurvival", "Hard survival"], ["Peaceful", "Peaceful"], ["Creative", "Creative"], ["Custom", "Custom"]], "help": "Only used when a new game starts."},
+            {"key": "SaveMode", "label": "At start", "type": "choice", "options": [["Continue", "Continue the save"], ["New", "Start a new game in the save slot"]], "help": "New replaces what's in the save slot."},
+            {"key": "SaveSlot", "label": "Save slot", "type": "int", "min": 1, "max": 999},
+            {"key": "SaveInterval", "label": "Seconds between saves", "type": "int", "min": 60, "max": 86400},
+            {"path": ["GameSettings", "Gameplay.TreeRegrowth"], "label": "Trees grow back", "type": "bool"},
+            {"path": ["GameSettings", "Structure.Damage"], "label": "Buildings can be damaged", "type": "bool"}
+          ]
+        },
+        {
+          "title": "Network",
+          "fields": [
+            {"key": "GamePort", "label": "Game port", "type": "int", "min": 1, "max": 65535},
+            {"key": "QueryPort", "label": "Query port", "type": "int", "min": 1, "max": 65535},
+            {"key": "BlobSyncPort", "label": "Sync port", "type": "int", "min": 1, "max": 65535},
+            {"key": "IpAddress", "label": "Listen on address", "type": "ip"},
+            {"key": "SkipNetworkAccessibilityTest", "label": "Skip the port check at start", "type": "bool", "help": "Only if the server stops at start, saying a port is closed, while friends can in fact reach it."}
+          ]
+        },
+        {
+          "title": "Speed when nobody is playing",
+          "fields": [
+            {"key": "IdleDayCycleSpeed", "label": "Day speed", "type": "float", "min": 0, "max": 1, "help": "0 stops time while the server is empty."},
+            {"key": "IdleTargetFramerate", "label": "Updates per second", "type": "int", "min": 1, "max": 60},
+            {"key": "ActiveTargetFramerate", "label": "Updates per second while playing", "type": "int", "min": 10, "max": 120}
+          ]
+        },
+        {
+          "title": "Log",
+          "fields": [
+            {"key": "LogFilesEnabled", "label": "Write log files", "type": "bool", "help": "The app's Log tab needs this."},
+            {"key": "TimestampLogFilenames", "label": "A new log file each start", "type": "bool"},
+            {"key": "TimestampLogEntries", "label": "Times in the log", "type": "bool"}
+          ]
+        }
+      ]
+    }
+  ]
+}

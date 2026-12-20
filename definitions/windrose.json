@@ -3,6 +3,7 @@
   "name": "Windrose",
   "brand": {"app": 3041230, "icon": "f8ae552a1c3eb4a6d3015867a6a4a64c02b9cd8d", "color": "#2b9c98"},
   "reach": {"ports": [{"setting": {"config": "server", "field": "DirectConnectionServerPort"}, "default": 7777, "protocol": "TCP and UDP", "when": {"config": "server", "field": "UseDirectConnection"}}], "note": "Without direct connection, players join with the invite code and no ports need forwarding."},
+  "clone": {"ports": [{"setting": {"config": "server", "field": "DirectConnectionServerPort"}, "default": 7777}], "name": [{"config": "server", "field": "ServerName"}], "set": [{"config": "server", "field": "InviteCode", "value": "{code}"}, {"config": "server", "field": "PersistentServerId", "value": ""}, {"config": "server", "field": "CanLaunchMultipleServerInstances", "value": true}], "note": "The copy gets a new invite code, and is allowed to run next to the first server."},
   "saves": [{"path": "R5\\Saved\\SaveProfiles"}],
   "mods": {
     "tool": "ue4ss",

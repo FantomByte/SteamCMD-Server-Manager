@@ -3,7 +3,8 @@ companion tool for managing SteamCMD Dedicated Servers. Can be used to manage ex
 
 A Windows desktop app that starts, stops, configures and updates dedicated servers, and manages the services that run
 them through [NSSM](https://nssm.cc). It supports Windrose, Satisfactory, Palworld, 7 Days to Die, Core Keeper,
-Space Engineers, StarRupture, Valheim, V Rising and Terraria so far. Any other
+Space Engineers, StarRupture, Valheim, V Rising, Terraria, Enshrouded, ARK: Survival Ascended, Sons of the Forest,
+Project Zomboid, Conan Exiles, Abiotic Factor and Factorio so far. Any other
 dedicated server on Steam can be added by its App ID, with fewer features.
 
 ![A Valheim server's overview, with its players and buttons to start, stop and restart it](docs/overview.png)
@@ -50,6 +51,20 @@ page or player list for it. It can't install servers that Steam only gives to ac
 of a server the app doesn't know adds it in the same way.
 
 You can add several servers of the same game. Give each its own ports in its settings.
+
+### Copying a server
+
+**Make a copy…** on a server's Overview tab copies it to a new folder, with its settings, mods and world, for example to try
+a mod or a new setting without touching the real one. The copy's ports are moved, by 10 or more so they don't clash with
+any server in the app, and it gets its own name. The first server isn't changed, and it can keep running: the app asks it
+to save first.
+
+Untick **Copy the world too** for a fresh server set up like the first one. It makes a new world when it first starts.
+
+Worlds kept outside the server's folder come along into the copy's folder: Valheim's and Core Keeper's save folders, 7 Days
+to Die's data folder, and V Rising's and Sons of the Forest's data. A Project Zomboid copy gets its own server name, so its
+settings and world sit next to the first server's in your user profile. Satisfactory can't be copied, because every server
+on a PC shares one saves folder. Neither can servers in a Steam library.
 
 **App settings** on a server's Overview tab changes its name, folder or start script. **Remove from app** leaves the
 server and its files alone. The list is kept in `settings.json`.
@@ -216,7 +231,28 @@ this PC unless you choose **My network**, which opens its port in Windows Firewa
 network. It shows server names, whether they're up and how many are playing, without a password, so don't forward its port on
 your router. Up means that the server's program is running, not that players can connect.
 
-## Good to know
+## Web portal
+
+The **Web portal** page turns on a web page for your servers, to use from a browser on another PC or your phone. Choose a
+password of at least 10 characters, choose whether only this PC or your network may open it, and click **Save**. The page
+shows the address to open, such as `http://192.168.1.10:8770/`. Like the Uptime Kuma page, it runs as a Windows scheduled
+task, so it works while the app is closed and when nobody is signed in.
+
+In the portal, every server shows its state, players, CPU and memory, build and log. You can back it up, check for updates,
+and send it commands if it takes them through RCON, telnet or its API, and kick or ban players where the Players tab can.
+Servers that run as a **Windows service** can also be started, stopped, restarted and updated. The others can't: the portal
+runs in the background, where it can't reach their windows. Make them a service on their Service tab first.
+
+Keep it safe:
+
+- It runs with administrator rights, because starting and stopping services needs them.
+- It uses plain HTTP, so the password crosses the network unencrypted. Use it in your own network or over a VPN, or put a
+  reverse proxy with HTTPS in front of it (it reads `X-Forwarded-Proto` and `X-Forwarded-Host`). Don't forward its port on
+  your router.
+- **Only from** limits Windows Firewall to some addresses, such as your VPN's subnet.
+- After 5 wrong passwords an address waits 10 minutes, and after 30 from anywhere, everyone does. Sign-ins last until you
+  sign out, 12 hours unused, or 7 days, and end when the portal restarts.
+
 
 - Each game's picture and icon come from Steam and are kept in the `art` folder next to your server list.
 - Closing the app doesn't stop any server.
@@ -268,6 +304,7 @@ new one. The main parts:
 | `player_actions` | Commands for Kick and Ban, with `{name}`. Not needed when the game has a player API. |
 | `player_lists` | Lists of players kept in text files: `id`, `label`, `path` (`{saves}` is the usual save folder), `help`, and a `pattern` for each line. |
 | `reach` | What "Can players reach it?" checks: `ports` (each with a `setting` or `default`, `count`, `protocol`, `offset`, and `when`), whether `steam` lists it (and `steam_when` a setting has one of some `values`), and a `note`. |
+| `clone` | What changes in a copy of a server: its `ports` (moved), `name`, folders outside the server's folder that a setting can move (`data`), and what to `set` or `forget`. `project_zomboid.json` shows `rename`, for games that tell servers apart by a name. |
 | `mods` | The Mods tab: the `tool` that loads mods and where it comes from, and the folder to `list`. `valheim.json` is the example for tools that are unpacked over the server. |
 | `launcher` | Program that starts `executable`, if the game has a separate one. |
 | `branches` | Steam versions to offer on the Update tab. |

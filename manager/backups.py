@@ -44,6 +44,8 @@ def usual_folders(server):
             value = os.path.expandvars(value.strip().strip('"'))
             if spec.get("parent"):
                 value = os.path.dirname(value)
+            if spec.get("inside"):
+                value = os.path.join(value, spec["inside"])
         else:
             value = os.path.expandvars(spec["path"])
         if value:
@@ -83,6 +85,9 @@ def ask_to_save(server):
         asked = server.player_api.save_world()
     elif server.telnet:
         asked = server.telnet.send("saveworld")
+    elif server.d.get("save_command"):
+        from . import remote
+        asked = remote.try_run(server, server.d["save_command"])
     elif server.console:
         from . import services
         p = server.process()

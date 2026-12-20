@@ -23,7 +23,8 @@ TERRARIA = "https://terraria.org/api/"
 # ---- servers that are already there ----
 def game_in(folder, games):
     """The game whose server is installed in this folder."""
-    return next((g for g in games.values() if os.path.isfile(os.path.join(folder, g["executable"]))), None)
+    return next((g for g in games.values() if os.path.isfile(os.path.join(folder, g["executable"]))
+                 and (not g.get("marker") or os.path.isfile(os.path.join(folder, g["marker"])))), None)
 
 
 def _subfolders(folder):
@@ -176,6 +177,8 @@ def free_space(folder):
 def install(game, entry, branch, report):
     """Downloads a server into entry["install_dir"] and sets it up. Returns the finished entry."""
     folder = entry["install_dir"]
+    if game.get("installable") is False:
+        raise ServerError(game.get("install_note") or f"{game['name']} can't be installed from here.")
     free = free_space(folder)
     if free is None:
         raise ServerError(f"There's no drive for {folder}.")
@@ -233,6 +236,7 @@ def set_up(game, entry, values=True):
     plain = re.sub(r"[^\w .,()#+-]", "", entry["name"], flags=re.ASCII).strip(" -") or "My server"
     words = {"{name}": plain, "{file_name}": folder_name(plain),
              "{simple_name}": re.sub(r"[^A-Za-z0-9 _-]", "", plain).strip() or "My server", "{install_dir}": folder,
+             "{tight_name}": re.sub(r"[^A-Za-z0-9_-]", "", plain) or "server",
              "{script}": os.path.splitext(entry.get("start_script") or "")[0],
              "{password}": "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(10))}
 

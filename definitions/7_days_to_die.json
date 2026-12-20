@@ -5,7 +5,8 @@
   "reach": {"ports": [{"setting": {"config": "settings", "field": "ServerPort"}, "default": 26900, "protocol": "TCP and UDP"}, {"setting": {"config": "settings", "field": "ServerPort"}, "default": 26900, "protocol": "UDP", "offset": 1, "count": 3}], "steam": true, "steam_when": {"setting": {"config": "settings", "field": "ServerVisibility"}, "values": ["2"]}},
   "commands": {"via": "telnet", "examples": ["help", "listplayers", "saveworld", "say \"Hello\""]},
   "player_actions": {"kick": "kick \"{name}\"", "ban": "ban add \"{name}\" 10 years"},
-  "saves": [{"path": "%APPDATA%\\7DaysToDie\\Saves"}],
+  "clone": {"ports": [{"setting": {"config": "settings", "field": "ServerPort"}, "default": 26900}, {"setting": {"config": "settings", "field": "TelnetPort"}, "default": 8081}, {"setting": {"config": "settings", "field": "WebDashboardPort"}, "default": 8080}], "name": [{"config": "settings", "field": "ServerName"}], "data": [{"setting": {"config": "settings", "field": "UserDataFolder"}, "path": "%APPDATA%\\7DaysToDie", "to": "UserData"}], "span": 4},
+  "saves": [{"setting": {"config": "settings", "field": "UserDataFolder"}, "inside": "Saves", "path": "%APPDATA%\\7DaysToDie\\Saves"}],
   "announce": {"via": "telnet"},
   "mods": {
     "list": "Mods",
@@ -43,7 +44,7 @@
     "note": "Creating this service here is turned off. 7 Days to Die keeps its worlds in a Windows user's profile, so the service has to run as that user. As Local System it would start a new world. Create it with NSSM and set your account on its Log on tab."
   },
   "folders": [
-    {"label": "Open saves", "path": "%APPDATA%\\7DaysToDie\\Saves"},
+    {"label": "Open saves", "saves": true},
     {"label": "Open mods", "path": "Mods"}
   ],
   "log": {
@@ -203,6 +204,7 @@
             {"key": "ServerAllowCrossplay", "label": "Crossplay", "type": "bool"},
             {"key": "IgnoreEOSSanctions", "label": "Let in players sanctioned by Epic", "type": "bool"},
             {"key": "HideCommandExecutionLog", "label": "Hide commands from", "type": "choice", "options": [["0", "Nobody"], ["1", "Telnet and the control panel"], ["2", "Those and players"], ["3", "Everyone"]]},
+            {"key": "UserDataFolder", "label": "Data folder", "type": "text", "help": "Where the server keeps its saves, generated worlds and admin file. Empty: %APPDATA%\\7DaysToDie."},
             {"key": "AdminFileName", "label": "Admin list file", "type": "text"},
             {"key": "TwitchServerPermission", "label": "Permission level for Twitch", "type": "int", "min": 0, "max": 1000},
             {"key": "TwitchBloodMoonAllowed", "label": "Twitch actions during a blood moon", "type": "bool"}

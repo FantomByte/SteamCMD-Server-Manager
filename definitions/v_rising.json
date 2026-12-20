@@ -7,6 +7,7 @@
     {"id": "admins", "label": "Admins", "path": "{$data}\\Settings\\adminlist.txt", "pattern": "\\d{17}", "help": "Admins can use the in-game console after typing adminauth. Steam IDs, one per line: the 17-digit number on a player's Steam profile page, such as 76561198000000000."},
     {"id": "banned", "label": "Banned", "path": "{$data}\\Settings\\banlist.txt", "pattern": "\\d{17}", "help": "Steam IDs, one per line: the 17-digit number on a player's Steam profile page, such as 76561198000000000."}
   ],
+  "clone": {"ports": [{"setting": {"config": "host", "field": "Port"}, "default": 9876}, {"setting": {"config": "host", "field": "QueryPort"}, "default": 9877}, {"setting": {"config": "host", "field": "Rcon.Port"}, "default": 25575}], "name": [{"config": "options", "field": "serverName"}]},
   "saves": [{"path": "{$data}\\Saves"}],
   "announce": {"command": "announce {message}"},
   "rcon": {"config": "host", "enabled": "Rcon.Enabled", "port": "Rcon.Port", "password": "Rcon.Password"},

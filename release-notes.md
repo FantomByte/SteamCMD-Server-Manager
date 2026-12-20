@@ -1,30 +1,35 @@
-**Console**
+**Copy a server**
 
-Send commands to Palworld, V Rising, 7 Days to Die, Satisfactory and Terraria servers from the app, through RCON, telnet,
-the server's API or its console.
+**Make a copy…** on a server's Overview tab makes a test copy of it in a new folder, with its settings, mods and world,
+on ports that don't clash with your other servers. Untick **Copy the world too** to get a fresh server set up the same way.
+The first server isn't changed, and can keep running while it's copied.
 
-**Players**
+**Seven more games**
 
-A new **Players** tab shows who's online, with Kick and Ban for Palworld, 7 Days to Die and Terraria, and edits the admin,
-ban and allow lists of Valheim, V Rising and Palworld.
+Enshrouded, ARK: Survival Ascended, Sons of the Forest, Project Zomboid, Conan Exiles and Abiotic Factor can be installed
+and set up from the app, with their settings as forms, their players, logs, backups and port checks. ARK and Conan Exiles
+take commands through RCON, and the app saves the world through it before it stops them. Project Zomboid is sent `save`
+and `quit` in its window.
 
-**Can players reach it?**
+Factorio's dedicated server only comes with the game, so add a Factorio install you already have with **Choose its
+folder…** under **A server you already have**. The app writes a start script that makes a world on the first start.
 
-A button on the Overview tab checks whether the server is listening, whether Windows Firewall lets players in (with a button
-to allow it), your public address, and for Valheim, 7 Days to Die, V Rising and Space Engineers whether Steam's server list
-can see it from the internet.
+These were written from the games' documentation and haven't been tried on real servers yet. If something doesn't work,
+please open an issue.
 
-**Staying on a build, and going back**
+**Web portal**
 
-Hold a server at its build so it isn't updated, or go back to the build it had before the last update when an update breaks
-mods. Worlds are backed up first.
+See and control your servers from a browser on another PC or your phone. Turn it on, and choose a password, on the new
+**Web portal** page. It keeps running while the app is closed.
 
-**Sharing mods with players**
+Every server shows its state, players, CPU and memory, build and log, can be backed up and checked for updates, and can be
+sent commands if it takes them through RCON, telnet or its API. Servers that run as a Windows service can also be started,
+stopped, restarted and updated from the portal.
 
-**Share with players** on the Mods tab makes an r2modman profile code or file for Valheim and V Rising, so players can get the
-server's mods in one step, and a list with links for every game.
+It uses plain HTTP: use it in your own network or over a VPN, or behind a reverse proxy with HTTPS. Don't forward its port
+on your router.
 
-**To update from 1.5.0,** click the button at the bottom left of the app. If it doesn't find this version, download
+**To update from 1.6.0,** click the button at the bottom left of the app. If it doesn't find this version, download
 `SteamCMD-Server-Manager.exe` below and replace your copy. Your servers and settings are kept.
 
 The app isn't code-signed, so Windows may warn about it the first time. To open it anyway, click **More info**, then

@@ -31,15 +31,26 @@ def can_command(server):
     return bool(how(server))
 
 
+def try_run(server, text):
+    """Runs a command if the server can be reached, without raising. Returns whether it went through."""
+    try:
+        run(server, text)
+        return True
+    except Exception:
+        return False
+
+
 def _rcon_settings(server):
     spec = server.d["rcon"]
     config = server.config(spec["config"])
     files = config.files()
     values = config.load(files[0])[0] if files else {}
-    if not values.get(spec["enabled"]):
+    password = values.get(spec["password"]) or ""
+    # Some games turn RCON on by having a password, rather than with a setting of its own.
+    if not values.get(spec["enabled"]) if spec.get("enabled") else not password:
         raise RemoteError(NEEDS["rcon"])
     port = values.get(spec["port"]) or spec.get("default_port") or 25575
-    return int(port), values.get(spec["password"]) or ""
+    return int(port), password
 
 
 def run(server, text):

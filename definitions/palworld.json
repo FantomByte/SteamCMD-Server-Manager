@@ -2,12 +2,13 @@
   "id": "palworld",
   "name": "Palworld",
   "brand": {"app": 1623730, "icon": "f5523077a8f4c923c2e8d8c17794b3319035fa73", "color": "#2f9fe0"},
-  "reach": {"ports": [{"default": 8211, "protocol": "UDP"}]},
+  "reach": {"ports": [{"argument": "-port", "default": 8211, "protocol": "UDP"}]},
   "player_lists": [
     {"id": "banned", "label": "Banned", "path": "Pal\\Saved\\SaveGames\\banlist.txt", "help": "One per line, as the game writes them, such as steam_76561198000000000. Bans from the Players tab's Ban button go here too."}
   ],
   "rcon": {"config": "settings", "enabled": "RCONEnabled", "port": "RCONPort", "password": "AdminPassword"},
   "commands": {"via": "rcon", "examples": ["ShowPlayers", "Save", "Broadcast Hello", "Info"]},
+  "clone": {"ports": [{"argument": "-port", "default": 8211}, {"setting": {"config": "settings", "field": "PublicPort"}}, {"setting": {"config": "settings", "field": "RESTAPIPort"}, "default": 8212}, {"setting": {"config": "settings", "field": "RCONPort"}, "default": 25575}], "name": [{"config": "settings", "field": "ServerName"}]},
   "saves": [{"path": "Pal\\Saved\\SaveGames"}],
   "announce": {"via": "palworld_api"},
   "mods": {

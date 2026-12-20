@@ -441,7 +441,9 @@ class Definitions(unittest.TestCase):
         for game in loaded.values():
             servers.make_server(game, {"id": game["id"], "install_dir": "X:\\nowhere"})
         self.assertTrue({"windrose", "satisfactory", "palworld", "7_days_to_die", "core_keeper",
-                         "space_engineers", "starrupture", "valheim", "v_rising", "terraria"} <= set(loaded))
+                         "space_engineers", "starrupture", "valheim", "v_rising", "terraria", "enshrouded",
+                         "ark_survival_ascended", "sons_of_the_forest", "project_zomboid", "conan_exiles",
+                         "abiotic_factor", "factorio"} <= set(loaded))
 
 
 class Services(unittest.TestCase):

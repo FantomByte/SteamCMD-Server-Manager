@@ -12,7 +12,7 @@ import winreg
 
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 
-from . import __version__, art, auto_update, configs, paths, services, settings, status, steamcmd
+from . import __version__, art, auto_update, backups, clone, configs, paths, services, settings, status, steamcmd
 from .add_page import AddPage, ServerDialog, pick_nssm
 from .alerts_page import AlertsPage
 from .backups_tab import BackupsTab
@@ -22,8 +22,10 @@ from .servers import BASE, ServerError, game_for, load_games, load_servers, make
 from .steamcmd_page import SteamCmdPage
 from .mods_page import ModsPage
 from .schedule_page import SchedulePage
+from .clone_dialog import CopyDialog
 from .server_tabs import BuildBox, CommandBox, PlayersTab, ReachDialog, wants_players_tab
 from . import builds, remote
+from .portal_page import PortalPage
 from .status_page import StatusPage
 from .update_dialog import UpdateButton
 from .updates_page import UpdatesPage
@@ -499,6 +501,9 @@ class ServerPage(W.QWidget):
         row.addWidget(W.QPushButton("Open server folder", clicked=lambda: open_path(self.server.dir)))
         row.addWidget(W.QPushButton("Open settings backups", clicked=self.open_backups))
         for item in self.server.d.get("folders", []):
+            if item.get("saves"):  # wherever its settings say its saves are
+                row.addWidget(W.QPushButton(item["label"], clicked=lambda: open_path(backups.usual_folders(self.server)[0])))
+                continue
             path = os.path.join(self.server.dir, os.path.expandvars(item["path"]))
             row.addWidget(W.QPushButton(item["label"], clicked=lambda _, p=path: open_path(p)))
         if self.server.d.get("edit_script"):
@@ -506,6 +511,7 @@ class ServerPage(W.QWidget):
         if self.server.d.get("reach"):
             row.addWidget(W.QPushButton("Can players reach it?", clicked=lambda: ReachDialog(self.win, self.server).exec_()))
         row.addStretch(1)
+        row.addWidget(W.QPushButton("Make a copy…", clicked=lambda: self.win.copy_server(self.server)))
         row.addWidget(W.QPushButton("App settings…", clicked=lambda: self.win.edit_server(self.server)))
         row.addWidget(W.QPushButton("Remove from app", clicked=lambda: self.win.drop_server(self.server)))
         col.addLayout(row)
@@ -977,6 +983,9 @@ class Window(W.QMainWindow):
         self.status_page = StatusPage(self)
         self.nav.addItem("Uptime Kuma")
         self.stack.addWidget(self.status_page)
+        self.portal_page = PortalPage(self)
+        self.nav.addItem("Web portal")
+        self.stack.addWidget(self.portal_page)
         self.steamcmd_page = SteamCmdPage(self)
         self.nav.addItem("SteamCMD")
         self.stack.addWidget(self.steamcmd_page)
@@ -1083,6 +1092,30 @@ class Window(W.QMainWindow):
             if dialog.exec_():
                 self.put_server(dialog.entry)
 
+    def copy_server(self, server):
+        """A test copy of a server on other ports, or a fresh one set up like it."""
+        if self.job:
+            return W.QMessageBox.information(self, "Not now", "Wait for the current step to finish first.")
+        entry = next((e for e in settings.servers() if e.get("id") == server.id), None)
+        why = clone.refusal(server)
+        if why or not entry:
+            return W.QMessageBox.information(self, "Can't make a copy", why or "Save the server's settings first.")
+        others = [s for s in self.servers if s.id != server.id]
+        dialog = CopyDialog(self, server, others)
+        if not dialog.exec_():
+            return
+        name, folder, move_by, world = dialog.choices()
+        game, made = game_for(self.games, entry), {}
+
+        def work(report):
+            made["entry"], made["notes"] = clone.make_copy(game, server, entry, name, folder, move_by, world, report)
+
+        def done():
+            if self.put_server(made["entry"]):
+                text = f"{name} is in {folder}. Check its settings, then start it."
+                W.QMessageBox.information(self, "Copy made", "\n\n".join([text] + made["notes"]))
+        self.run_job(f"Copying {server.name}", work, report=lambda m: self.statusBar().showMessage(m), done=done)
+
     def drop_server(self, server):
         if self.job:
             return
@@ -1151,6 +1184,7 @@ class Window(W.QMainWindow):
         self.schedule_page.buttons()
         self.alerts_page.buttons()
         self.status_page.buttons()
+        self.portal_page.buttons()
         self.steamcmd_page.refresh()
         self.add_page.refresh()
 

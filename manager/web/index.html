@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Game servers</title>
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/portal.css">
+<script src="/portal.js" defer></script>
+</head>
+<body>
+<header>
+  <img src="/icon.png" alt="" width="32" height="32">
+  <h1>Game servers</h1>
+  <span id="checked" class="muted"></span>
+  <button id="logout" class="quiet" hidden>Sign out</button>
+</header>
+
+<main>
+  <form id="login" hidden>
+    <h2>Sign in</h2>
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" required autofocus>
+    <button type="submit" class="primary">Sign in</button>
+    <p id="login-error" class="error" role="alert"></p>
+  </form>
+
+  <p id="problem" class="error" role="alert" hidden></p>
+  <div id="servers"></div>
+</main>
+
+<template id="card">
+  <section class="server">
+    <div class="top">
+      <span class="dot"></span>
+      <div class="names"><h2 class="name"></h2><span class="game muted"></span></div>
+      <span class="state"></span>
+    </div>
+    <dl class="facts"></dl>
+    <p class="note muted"></p>
+    <div class="buttons">
+      <button data-action="start" class="primary">Start</button>
+      <button data-action="stop">Stop</button>
+      <button data-action="restart">Restart</button>
+      <button data-action="backup">Back up now</button>
+      <button data-action="check_update">Check for updates</button>
+      <button data-action="update" hidden>Update</button>
+      <button class="more quiet">More</button>
+    </div>
+    <div class="job" hidden><strong class="job-title"></strong> <span class="job-state"></span><pre class="job-lines"></pre></div>
+    <div class="details" hidden>
+      <div class="players-box" hidden>
+        <h3>Online</h3>
+        <ul class="players"></ul>
+      </div>
+      <form class="command" hidden>
+        <h3>Command</h3>
+        <div class="row"><input class="command-text" autocomplete="off" placeholder="Type a command"><button type="submit">Send</button></div>
+        <pre class="answer" hidden></pre>
+      </form>
+      <div class="log-box" hidden>
+        <h3>Log <label class="all"><input type="checkbox" class="log-all"> Every line</label></h3>
+        <pre class="log"></pre>
+      </div>
+    </div>
+  </section>
+</template>
+</body>
+</html>

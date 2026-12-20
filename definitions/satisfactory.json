@@ -4,6 +4,7 @@
   "brand": {"app": 526870, "icon": "ee3406fe5ec813b1987ad67e37e5cd6fb4f620e6", "color": "#f08a24"},
   "reach": {"ports": [{"from_log": "Port", "default": 7777, "protocol": "TCP and UDP"}, {"default": 8888, "protocol": "TCP"}]},
   "commands": {"via": "satisfactory_api", "examples": ["FG.NetworkQuality 3"]},
+  "clone": {"refuse": "Satisfactory keeps every server's saves in the same folder in your user profile, so two servers on one PC would share their worlds."},
   "saves": [{"path": "%LOCALAPPDATA%\\FactoryGame\\Saved\\SaveGames\\server"}],
   "mods": {
     "tool": "package",

@@ -22,6 +22,10 @@ if __name__ == "__main__":
         from manager import paths, status
         paths.leave_children_alone()
         sys.exit(status.serve())
+    elif sys.argv[1:2] == ["--web-portal"]:
+        from manager import paths, portal
+        paths.leave_children_alone()
+        sys.exit(portal.serve())
     elif sys.argv[1:2] == ["--self-test"]:
         from manager.ui import self_test
         sys.exit(self_test(sys.argv[2]))

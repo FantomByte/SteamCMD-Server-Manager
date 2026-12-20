@@ -1,0 +1,105 @@
+{
+  "id": "enshrouded",
+  "name": "Enshrouded",
+  "brand": {"app": 1203620, "icon": "b51ff4aa19722a1f3587b35f37f590a998f36a9a", "color": "#3f9b8f"},
+  "reach": {"ports": [{"setting": {"config": "server", "field": "queryPort"}, "default": 15637, "protocol": "UDP"}], "steam": true},
+  "mods": {"note": "Enshrouded has no official mod support. Community mods change the game's files, can break with any update, and usually aren't needed on the server."},
+  "clone": {"ports": [{"setting": {"config": "server", "field": "queryPort"}, "default": 15637}], "name": [{"config": "server", "field": "name"}]},
+  "saves": [{"setting": {"config": "server", "field": "saveDirectory"}, "path": "savegame"}],
+  "size_gb": 4,
+  "executable": "enshrouded_server.exe",
+  "steam_app_id": 2278520,
+  "after_install": "Start it once so it creates its settings file, then stop it and check the Settings tab. Players join with the group passwords there. For players outside your network, forward port 15637 (UDP) on your router.",
+  "stop_timeout": 60,
+  "service": {"name": "Enshrouded", "description": "Enshrouded dedicated server"},
+  "log": {
+    "path": "logs\\enshrouded_server.log",
+    "important": "HostOnline|[Ee]rror|[Ee]xception|[Ss]av(?:e|ing)|[Ss]hutdown|[Ll]ogged in|[Pp]layer",
+    "ready": "\\[Session\\] 'HostOnline' \\(up\\)!"
+  },
+  "overview": [
+    {"label": "Server name", "config": "server", "template": "{name}"},
+    {"label": "Port", "config": "server", "template": "{queryPort}"},
+    {"label": "Player limit", "config": "server", "template": "{slotCount}"},
+    {"label": "Difficulty preset", "config": "server", "template": "{gameSettingsPreset}"}
+  ],
+  "configs": [
+    {
+      "id": "server",
+      "title": "Settings",
+      "path": "enshrouded_server.json",
+      "intro": "The server writes this file again when it stops, so changes are only saved while it's stopped.",
+      "hidden": [["saveDirectory"], ["logDirectory"]],
+      "sections": [
+        {
+          "title": "Server",
+          "fields": [
+            {"key": "name", "label": "Server name", "type": "text"},
+            {"key": "slotCount", "label": "Player limit", "type": "int", "min": 1, "max": 16},
+            {"key": "queryPort", "label": "Port", "type": "int", "min": 1, "max": 65535, "help": "Forward it as UDP on your router."},
+            {"key": "ip", "label": "Listen on address", "type": "ip", "help": "0.0.0.0 listens on every network adapter."},
+            {"key": "enableTextChat", "label": "Text chat", "type": "bool"},
+            {"key": "enableVoiceChat", "label": "Voice chat", "type": "bool"},
+            {"key": "voiceChatMode", "label": "Voice chat range", "type": "choice", "options": [["Proximity", "Nearby players"], ["Global", "Everyone"]]}
+          ]
+        },
+        {
+          "title": "Passwords",
+          "intro": "Each group has its own password. Players join with the password of their group, and get its rights.",
+          "fields": [
+            {"id": "admin_password", "path": ["userGroups", "{\"name\": \"Admin\"}", "password"], "label": "Admin password", "type": "secret", "help": "Admins can kick and ban, and change any base."},
+            {"id": "friend_password", "path": ["userGroups", "{\"name\": \"Friend\"}", "password"], "label": "Friend password", "type": "secret", "help": "Friends can build and use chests, but not kick or ban."},
+            {"id": "guest_password", "path": ["userGroups", "{\"name\": \"Guest\"}", "password"], "label": "Guest password", "type": "secret", "help": "Guests can play, but not change bases."}
+          ]
+        },
+        {
+          "title": "Difficulty",
+          "fields": [
+            {"key": "gameSettingsPreset", "label": "Preset", "type": "choice", "options": [["Default", "Default"], ["Relaxed", "Relaxed"], ["Hard", "Hard"], ["Survival", "Survival"], ["Custom", "Custom: use the settings below"]], "help": "The settings below are only used with Custom."}
+          ]
+        },
+        {
+          "title": "Custom: players",
+          "intro": "1 is normal and 2 is double.",
+          "fields": [
+            {"path": ["gameSettings", "playerHealthFactor"], "label": "Health", "type": "float", "min": 0.25, "max": 4},
+            {"path": ["gameSettings", "playerManaFactor"], "label": "Mana", "type": "float", "min": 0.25, "max": 4},
+            {"path": ["gameSettings", "playerStaminaFactor"], "label": "Stamina", "type": "float", "min": 0.25, "max": 4},
+            {"path": ["gameSettings", "enableDurability"], "label": "Weapons wear out", "type": "bool"},
+            {"path": ["gameSettings", "enableStarvingDebuff"], "label": "Starving weakens players", "type": "bool"},
+            {"path": ["gameSettings", "foodBuffDurationFactor"], "label": "How long food lasts", "type": "float", "min": 0.5, "max": 2},
+            {"path": ["gameSettings", "shroudTimeFactor"], "label": "Time allowed in the Shroud", "type": "float", "min": 0.5, "max": 2},
+            {"path": ["gameSettings", "tombstoneMode"], "label": "On death", "type": "choice", "options": [["AddBackpackMaterials", "Drop backpack materials"], ["Everything", "Drop everything"], ["NoTombstone", "Keep everything"]]},
+            {"path": ["gameSettings", "curseModifier"], "label": "Shroud curses", "type": "choice", "options": [["Easy", "Easy"], ["Normal", "Normal"], ["Hard", "Hard"]]}
+          ]
+        },
+        {
+          "title": "Custom: world and resources",
+          "fields": [
+            {"path": ["gameSettings", "miningDamageFactor"], "label": "Mining speed", "type": "float", "min": 0.5, "max": 2},
+            {"path": ["gameSettings", "plantGrowthSpeedFactor"], "label": "Plant growth", "type": "float", "min": 0.25, "max": 2},
+            {"path": ["gameSettings", "resourceDropStackAmountFactor"], "label": "Resources dropped", "type": "float", "min": 0.25, "max": 2},
+            {"path": ["gameSettings", "factoryProductionSpeedFactor"], "label": "Crafting stations' speed", "type": "float", "min": 0.25, "max": 2},
+            {"path": ["gameSettings", "perkCostFactor"], "label": "Skill cost", "type": "float", "min": 0.25, "max": 2},
+            {"path": ["gameSettings", "experienceCombatFactor"], "label": "Experience from fighting", "type": "float", "min": 0.25, "max": 2},
+            {"path": ["gameSettings", "experienceMiningFactor"], "label": "Experience from mining", "type": "float", "min": 0, "max": 2},
+            {"path": ["gameSettings", "experienceExplorationQuestsFactor"], "label": "Experience from exploring and quests", "type": "float", "min": 0.25, "max": 2},
+            {"path": ["gameSettings", "weatherFrequency"], "label": "Weather", "type": "choice", "options": [["Disabled", "Off"], ["Rare", "Rare"], ["Normal", "Normal"], ["Often", "Often"]]}
+          ]
+        },
+        {
+          "title": "Custom: enemies",
+          "fields": [
+            {"path": ["gameSettings", "randomSpawnerAmount"], "label": "Number of enemies", "type": "choice", "options": [["Few", "Few"], ["Normal", "Normal"], ["Automatic", "By player count"], ["Many", "Many"], ["Extreme", "Extreme"]]},
+            {"path": ["gameSettings", "aggroPoolAmount"], "label": "Enemies attacking at once", "type": "choice", "options": [["Few", "Few"], ["Normal", "Normal"], ["Many", "Many"], ["Extreme", "Extreme"]]},
+            {"path": ["gameSettings", "enemyDamageFactor"], "label": "Enemy damage", "type": "float", "min": 0.25, "max": 5},
+            {"path": ["gameSettings", "enemyHealthFactor"], "label": "Enemy health", "type": "float", "min": 0.25, "max": 4},
+            {"path": ["gameSettings", "bossDamageFactor"], "label": "Boss damage", "type": "float", "min": 0.2, "max": 5},
+            {"path": ["gameSettings", "bossHealthFactor"], "label": "Boss health", "type": "float", "min": 0.2, "max": 5},
+            {"path": ["gameSettings", "pacifyAllEnemies"], "label": "Enemies only fight back", "type": "bool"}
+          ]
+        }
+      ]
+    }
+  ]
+}

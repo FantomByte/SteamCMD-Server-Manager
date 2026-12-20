@@ -19,6 +19,7 @@ version = VSVersionInfo(
           VarFileInfo([VarStruct("Translation", [1033, 1200])])])
 
 a = Analysis(["main.pyw"], datas=[("definitions/*.json", "definitions"), ("manager/icon.ico", "manager"),
+                                  ("manager/web/*", "manager/web"),
                                   ("LICENSE", ".")],
              excludes=["tkinter", "unittest", "pydoc"])
 # Only needed for 3D graphics, and large.

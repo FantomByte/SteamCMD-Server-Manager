@@ -135,7 +135,7 @@ def resolve(definition):
     server keeps its files."""
     d = copy.deepcopy(definition)
     script, folder = d.get("start_script") or "", os.path.normpath(d["install_dir"])
-    values = {"start_script": script, "script": os.path.splitext(script)[0]}
+    values = {"start_script": script, "script": os.path.splitext(script)[0], "home": os.path.expanduser("~")}
     if "data_dir" in d:
         chosen = d["data_dir"]
         values["data_dir"] = os.path.join(folder, chosen["default"] if isinstance(chosen, dict) else chosen)
@@ -240,12 +240,13 @@ class Server:
                 started = p.create_time()
                 snap.update(running=True, started=started, memory=p.memory_info().rss,
                             cpu=p.cpu_percent() / (psutil.cpu_count() or 1), state="Running")
-                if self.log and self.log.ready_re:
+                if self.log and (self.log.ready_re or self.log.joined_re):
                     current = self.log.mtime >= started
                     if current:
                         snap["players"] = list(self.log.players)
                         snap["joined"] = list(self.log.joined)
-                    if not (current and self.log.ready):
+                    # Without a line that says it's ready, a log only counts for who's playing.
+                    if self.log.ready_re and not (current and self.log.ready):
                         snap["state"] = "Starting"
             except psutil.Error:
                 pass
@@ -303,6 +304,16 @@ class Server:
     @property
     def arguments(self):
         return [a.replace("{install_dir}", self.dir) for a in self.d.get("arguments", [])]
+
+    def argument(self, name):
+        """The value the server's arguments give an option, as in -port=8211 or -port 8211, or None."""
+        args = self.arguments
+        for i, a in enumerate(args):
+            if a.lower() == name.lower() and i + 1 < len(args):
+                return args[i + 1]
+            if a.lower().startswith(name.lower() + "="):
+                return a[len(name) + 1:]
+        return None
 
     @property
     def command_line(self):
@@ -368,6 +379,8 @@ class Server:
         found = services.list_services()
         service = self.find_service(found)
         active = service and service["status"] != "stopped"
+        if self._stop_by_command(service if active else None):
+            return
         p = self.telnet and self.process()
         if p:
             # NSSM restarts a program it runs itself as soon as that closes, so then only save here.
@@ -378,7 +391,7 @@ class Server:
             # Windows stops these too (e.g. an uptime monitor); start() brings them back.
             self._resume = services.running_dependents(service["name"], found)
             ops = [{"op": "stop", "name": service["name"], "timeout": self.stop_timeout + 30}]
-            p = self.console and self.process()
+            p = self.console and self.console.get("saved_file") and self.process()
             if p:
                 # Its start script may restart it as soon as it closes, so save here and let the service end it.
                 world = os.path.join(self.dir, self._setting(self.console["saved_file"]) or "")
@@ -414,6 +427,21 @@ class Server:
             raise ServerError(f"Couldn't reach {self.name}'s window to stop it safely. If it was started as "
                               "administrator, restart this app as administrator, or close the window yourself.")
         self._wait_for_exit(p)
+
+    def _stop_by_command(self, service):
+        """For games that save and close on a command, such as ARK's DoExit over RCON. Returns whether it's stopped.
+        Under a service only the save is asked for, because NSSM would restart a program that closed by itself."""
+        from . import remote
+        exit_command = self.d.get("exit_command")
+        p = exit_command and self.process()
+        if not p:
+            return False
+        if self.d.get("save_command") and remote.try_run(self, self.d["save_command"]):
+            time.sleep(3)
+        if service or not remote.try_run(self, exit_command):
+            return False
+        self._wait_for_exit(p)
+        return True
 
     def _wait_for_exit(self, p):
         try:
@@ -584,6 +612,8 @@ def make_server(game, entry):
         d["data_dir"] = entry["data_dir"]
     if entry.get("backup_folders"):
         d["backup_folders"] = entry["backup_folders"]
+    if isinstance(entry.get("arguments"), list):  # a copy of a server that has no start script, on other ports
+        d["arguments"] = entry["arguments"]
     if entry.get("use_script") and d["start_script"]:
         d["needs_script"] = True
     if entry["id"] != game["id"]:  # a second server for a game can't share the first one's service

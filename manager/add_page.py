@@ -228,7 +228,7 @@ class AddPage(W.QWidget):
         form.setHorizontalSpacing(18)
         self.game = W.QComboBox()
         for g in sorted(window.games.values(), key=lambda g: g["name"].lower()):
-            if g.get("steam_app_id") or g.get("setup"):
+            if (g.get("steam_app_id") or g.get("setup")) and g.get("installable", True):
                 self.game.addItem(g["name"], g["id"])
         self.game.addItem("Another game (Steam App ID)…", OTHER)
         self.game.setMaximumWidth(320)

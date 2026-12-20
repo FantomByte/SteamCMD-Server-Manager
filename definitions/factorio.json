@@ -1,0 +1,115 @@
+{
+  "id": "factorio",
+  "name": "Factorio",
+  "brand": {"app": 427520, "icon": "267f5a89f36ab287e600a4e7d4e73d3d11f0fd7d", "color": "#e39827"},
+  "installable": false,
+  "install_note": "Factorio's server is the game itself, which Steam only gives to its owners. Install the game with Steam or from factorio.com, then add it as a server you already have.",
+  "reach": {"ports": [{"setting": {"config": "options", "field": "port"}, "default": 34197, "protocol": "UDP"}]},
+  "rcon": {"config": "options", "port": "rcon-port", "password": "rcon-password", "default_port": 27015},
+  "commands": {"via": "rcon", "examples": ["/players online", "/server-save", "/time", "/version"]},
+  "player_actions": {"kick": "/kick {name}", "ban": "/ban {name}"},
+  "announce": {"command": "{message}"},
+  "save_command": "/server-save",
+  "exit_command": "/quit",
+  "mods": {"note": "Factorio's mods are in the mods folder of its user data: %APPDATA%\\Factorio\\mods for a Steam copy. Players who join get the server's mods automatically."},
+  "clone": {"ports": [{"setting": {"config": "options", "field": "port"}, "default": 34197}, {"setting": {"config": "options", "field": "rcon-port"}}], "name": [{"config": "settings", "field": "name"}]},
+  "saves": [{"path": "saves"}],
+  "executable": "bin\\x64\\factorio.exe",
+  "start_script": "StartServer.bat",
+  "needs_script": true,
+  "edit_script": "{$start_script}",
+  "from_script": {"settings_file": {"option": "--server-settings", "default": "server-settings.json", "absent": "server-settings.json"}},
+  "setup": {
+    "folders": ["saves"],
+    "files": [
+      {"file": "server-settings.json", "copy": "data\\server-settings.example.json"},
+      {"file": "{script}.bat", "lines": [
+        "@echo off", "cd /d \"%~dp0\"",
+        "if not exist \"%~dp0saves\\{file_name}.zip\" bin\\x64\\factorio.exe --create \"%~dp0saves\\{file_name}.zip\"",
+        "bin\\x64\\factorio.exe --start-server \"%~dp0saves\\{file_name}.zip\" --server-settings server-settings.json --console-log factorio-server.log --port 34197 --rcon-port 27015 --rcon-password {password}"]}]
+  },
+  "stop_timeout": 90,
+  "service": {
+    "name": "Factorio",
+    "description": "Factorio dedicated server",
+    "note": "A Steam copy of Factorio keeps its mods and settings in the profile of the Windows account that runs it. Under Local System the server wouldn't have your mods."
+  },
+  "folders": [{"label": "Open saves", "path": "saves"}],
+  "log": {
+    "path": "factorio-server.log",
+    "note": "This shows the server's chat and who joins and leaves. Factorio's full log is factorio-current.log.",
+    "important": "\\[(?:JOIN|LEAVE|KICK|BAN|COMMAND)\\]",
+    "joined": "\\[JOIN\\] (.+?) joined the game",
+    "left": "\\[LEAVE\\] (.+?) left the game"
+  },
+  "overview": [
+    {"label": "Server name", "config": "settings", "template": "{name}"},
+    {"label": "Port", "config": "options", "template": "{port}"},
+    {"label": "Player limit", "config": "settings", "template": "{max_players}"}
+  ],
+  "configs": [
+    {
+      "id": "options",
+      "title": "Start options",
+      "format": "batch_options",
+      "path": "{$start_script}",
+      "program": "factorio",
+      "dash": "--",
+      "intro": "These are the options in your start script, {$start_script}. The save it loads is set there too: change it with Edit start script on the Overview tab.",
+      "hidden": [["start-server"], ["server-settings"], ["console-log"], ["create"]],
+      "rules": [
+        {"type": "flag_matches_text", "flag": "rcon-port", "text": "rcon-password", "flag_only": "RCON needs a password. This app uses it to save the game before stopping."}
+      ],
+      "sections": [
+        {
+          "title": "Network",
+          "fields": [
+            {"key": "port", "label": "Port", "type": "int", "min": 1, "max": 65535, "default": 34197, "help": "Forward it as UDP on your router."},
+            {"key": "rcon-port", "label": "RCON port", "type": "int", "min": 0, "max": 65535, "default": 0, "omit": "0", "help": "Lets this app send commands and save the game before stopping it. Don't forward it on your router. 0 turns RCON off."},
+            {"key": "rcon-password", "label": "RCON password", "type": "secret", "default": ""}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "title": "Settings",
+      "path": "{$settings_file}",
+      "intro": "These are in {$settings_file}.",
+      "hidden": [["tags"], ["_comment_max_players"]],
+      "sections": [
+        {
+          "title": "Server",
+          "fields": [
+            {"key": "name", "label": "Server name", "type": "text"},
+            {"key": "description", "label": "Description", "type": "text"},
+            {"key": "game_password", "label": "Password to join", "type": "secret"},
+            {"key": "max_players", "label": "Player limit", "type": "int", "min": 0, "max": 65535, "help": "0 means no limit."},
+            {"key": "require_user_verification", "label": "Players need a factorio.com account", "type": "bool"},
+            {"key": "allow_commands", "label": "Who can use commands", "type": "choice", "options": [["admins-only", "Admins"], [true, "Everyone"], [false, "Nobody"]]}
+          ]
+        },
+        {
+          "title": "Server list",
+          "intro": "A public server needs a factorio.com account: its username and the token from your profile page there.",
+          "fields": [
+            {"path": ["visibility", "public"], "label": "Show in the public list", "type": "bool"},
+            {"path": ["visibility", "lan"], "label": "Show to this network", "type": "bool"},
+            {"key": "username", "label": "factorio.com username", "type": "text"},
+            {"key": "token", "label": "factorio.com token", "type": "secret"}
+          ]
+        },
+        {
+          "title": "Saving and pausing",
+          "fields": [
+            {"key": "autosave_interval", "label": "Minutes between autosaves", "type": "int", "min": 1, "max": 1440},
+            {"key": "autosave_slots", "label": "Autosaves to keep", "type": "int", "min": 1, "max": 100},
+            {"key": "auto_pause", "label": "Pause while nobody is playing", "type": "bool"},
+            {"key": "only_admins_can_pause_the_game", "label": "Only admins can pause", "type": "bool"},
+            {"key": "afk_autokick_interval", "label": "Kick idle players after (minutes)", "type": "int", "min": 0, "max": 1440, "help": "0 never kicks them."}
+          ]
+        }
+      ]
+    }
+  ]
+}

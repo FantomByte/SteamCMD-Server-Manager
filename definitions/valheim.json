@@ -8,6 +8,7 @@
     {"id": "banned", "label": "Banned", "path": "{saves}\\bannedlist.txt", "help": "Steam IDs, one per line: the 17-digit number on a player's Steam profile page, such as 76561198000000000."},
     {"id": "permitted", "label": "Allowed to join", "path": "{saves}\\permittedlist.txt", "help": "If this list isn't empty, only these players can join. Steam IDs, one per line: the 17-digit number on a player's Steam profile page, such as 76561198000000000."}
   ],
+  "clone": {"ports": [{"setting": {"config": "options", "field": "port"}, "default": 2456}], "name": [{"config": "options", "field": "name"}], "note": "Valheim also uses the two ports after the game port, so the copy's ports are moved by at least 3.", "span": 3},
   "saves": [{"setting": {"config": "options", "field": "savedir"}, "path": "%USERPROFILE%\\AppData\\LocalLow\\IronGate\\Valheim"}],
   "mods": {
     "tool": "package",

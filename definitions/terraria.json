@@ -5,6 +5,7 @@
   "reach": {"ports": [{"setting": {"config": "settings", "field": "port"}, "default": 7777, "protocol": "TCP"}]},
   "commands": {"via": "console", "examples": ["help", "playing", "save", "say Hello"]},
   "player_actions": {"kick": "kick {name}", "ban": "ban {name}"},
+  "clone": {"ports": [{"setting": {"config": "settings", "field": "port"}, "default": 7777}]},
   "saves": [{"setting": {"config": "settings", "field": "world"}, "parent": true, "path": "%USERPROFILE%\\Documents\\My Games\\Terraria\\Worlds"}],
   "announce": {"via": "console", "command": "say {message}"},
   "mods": {

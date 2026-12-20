@@ -24,6 +24,10 @@ TIMEOUT = 10
 
 def _value(server, spec):
     """A setting the definition points at, falling back to its default."""
+    if spec.get("argument"):
+        found = server.argument(spec["argument"])
+        if found and found.isdigit():
+            return int(found)
     if spec.get("setting"):
         try:
             found = server._setting(spec["setting"])

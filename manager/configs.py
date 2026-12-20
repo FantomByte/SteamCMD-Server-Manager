@@ -31,11 +31,26 @@ def _find_key(node, key):
     return None
 
 
+def _pick(items, key):
+    """In a list, the index of the entry a key like {"name": "Admin"} picks, or None."""
+    try:
+        want = json.loads(key)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(want, dict):
+        return None
+    return next((i for i, x in enumerate(items)
+                 if isinstance(x, dict) and all(x.get(k) == v for k, v in want.items())), None)
+
+
 def get_path(data, path):
     for key in path:
-        if not isinstance(data, dict):
+        if isinstance(data, list):
+            key = _pick(data, key)
+        elif isinstance(data, dict):
+            key = _find_key(data, key)
+        else:
             return None
-        key = _find_key(data, key)
         if key is None:
             return None
         data = data[key]
@@ -44,10 +59,15 @@ def get_path(data, path):
 
 def set_path(data, path, value):
     for key in path[:-1]:
-        real = _find_key(data, key)
-        if real is None:
-            data[key] = {}
-            real = key
+        if isinstance(data, list):
+            real = _pick(data, key)
+            if real is None:
+                raise ConfigError(f"The file has no entry {key}, so it can't be changed here.")
+        else:
+            real = _find_key(data, key)
+            if real is None:
+                data[key] = {}
+                real = key
         data = data[real]
     data[_find_key(data, path[-1]) or path[-1]] = value
 
@@ -509,14 +529,14 @@ def _batch_options(text, spec):
     if text[pos:pos + 1] in ("^", '"'):
         raise ConfigError("The script's command line has a ^ or quote this app can't follow.")
     plain = lambda s: s.replace('"', "").replace("%%", "%")
-    is_option = lambda w: re.match(r'-[A-Za-z]', w.group())
+    is_option = lambda w: re.match(r'--?[A-Za-z]', w.group())
     options, i = [], 0
     while i < len(words):
         w = words[i]
         i += 1
         if not is_option(w):
             continue
-        key, equals, value = w.group()[1:].partition("=")
+        key, equals, value = w.group().lstrip("-").partition("=")
         if equals:
             options.append(_BatchOption(key.lower(), plain(value), w.start(), w.end(), w.end() - len(value)))
             continue
@@ -567,8 +587,9 @@ def edit_batch_options(raw, changes, spec, omit):
             want.pop(key, None)
             continue
         want[key] = value if value is True else _as_text(value)
+        dash = spec.get("dash", "-")
         if value is True:
-            new = f"-{name}"
+            new = f"{dash}{name}"
         else:
             value = _as_text(value)
             bad = '"%!' if "enabledelayedexpansion" in text.lower() else '"%'
@@ -581,7 +602,7 @@ def edit_batch_options(raw, changes, spec, omit):
                 quoted = quoted or text[old.value_start] == '"'
                 text = text[:old.value_start] + (f'"{value}"' if quoted else value) + text[old.end:]
                 continue
-            new = f"-{name}{spec.get('separator', ' ')}" + (f'"{value}"' if quoted else value)
+            new = f"{dash}{name}{spec.get('separator', ' ')}" + (f'"{value}"' if quoted else value)
         if old:
             text = text[:old.start] + new + text[old.end:]
         else:
@@ -789,7 +810,7 @@ class ConfigFile:
         known |= {tuple(k.lower() for k in p) for f in self.fields for p in f.get("also", [])}
         extra = []
         for path, value in leaves(data):
-            if tuple(k.lower() for k in path) in known:
+            if tuple(k.lower() for k in path) in known or path[-1].startswith("_comment"):
                 continue
             if self.all_text and isinstance(value, str) and str(_ini_typed(value)).lower() == value.lower():
                 value = _ini_typed(value)
@@ -823,7 +844,7 @@ class ConfigFile:
         for rule in self.spec.get("rules", []):
             if rule["type"] == "flag_matches_text":
                 flag, text = bool(values.get(rule["flag"])), bool(values.get(rule["text"]))
-                if text and not flag:
+                if text and not flag and "text_only" in rule:
                     out.append(rule["text_only"])
                 if flag and not text:
                     out.append(rule["flag_only"])

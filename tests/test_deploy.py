@@ -215,7 +215,7 @@ class Install(Case):
         return entry, servers.make_server(g, entry)
 
     def test_every_game_ends_up_ready(self):
-        for game in GAMES:
+        for game in [g for g in GAMES if GAMES[g].get("installable", True)]:
             with self.subTest(game):
                 shutil.rmtree(os.path.join(self.dir, "s"), True)
                 entry, s = self.install(game)
