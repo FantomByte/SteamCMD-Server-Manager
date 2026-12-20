@@ -219,6 +219,7 @@ class ProjectZomboid(Case):
             s = self.server(entry)
         ini = home + "\\Zomboid\\Server\\OurTown.ini"
         self.assertEqual(s.config("settings").files(), [])  # until the first start
+        os.makedirs(os.path.dirname(ini), exist_ok=True)
         with open(ini, "w") as f:
             f.write("# comment\nPVP=true\nPublicName=My PZ Server\nMaxPlayers=32\nDefaultPort=16261\n")
         values = self.load(s, "settings")
