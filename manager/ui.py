@@ -13,7 +13,7 @@ import winreg
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 
 from . import (__version__, art, auto_update, backups, clone, configs, paper, paths, services, settings, sidebar, status,
-               steamcmd)
+               steamcmd, vanilla)
 from .add_page import AddPage, ServerDialog, pick_nssm
 from .alerts_page import AlertsPage
 from .backups_tab import BackupsTab
@@ -23,6 +23,7 @@ from .servers import BASE, ServerError, game_for, load_games, load_servers, make
 from .steamcmd_page import SteamCmdPage
 from .modpack_tab import ModpackTab
 from .paper_tab import PaperTab
+from .vanilla_tab import VanillaTab
 from .mods_page import ModsPage
 from .schedule_page import SchedulePage
 from .clone_dialog import CopyDialog
@@ -464,6 +465,10 @@ class ServerPage(W.QWidget):
                           and paper.is_paper(server) else None)
         if self.paper_tab:
             self.tabs.addTab(self.paper_tab, "Paper")
+        self.vanilla_tab = (VanillaTab(window, server, self) if not self.modpack_tab and not self.paper_tab and
+                            server.d.get("engine") == "minecraft" and vanilla.is_vanilla(server) else None)
+        if self.vanilla_tab:
+            self.tabs.addTab(self.vanilla_tab, "Minecraft")
         self.backups_tab = BackupsTab(window, server, self)
         self.tabs.addTab(self.backups_tab, "Backups")
         self.tabs.addTab(self._service(), "Service")
@@ -921,6 +926,8 @@ class ServerPage(W.QWidget):
             self.modpack_tab.refresh()
         if self.paper_tab:
             self.paper_tab.refresh()
+        if self.vanilla_tab:
+            self.vanilla_tab.refresh()
         self.backups_tab.buttons()
         if self.command_box:
             self.command_box.buttons()

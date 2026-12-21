@@ -1,4 +1,3 @@
-- **Create a Minecraft server.** On **Add a server**, choose **Minecraft** under **Install a new server**, then **Vanilla** (from Mojang), **Paper** (newest stable build, from PaperMC) or **CurseForge modpack** (by its address, which needs a CurseForge API key, or from server files you downloaded).
-- Choose the Minecraft version, the memory, and agree to the Minecraft EULA. Downloads are checked against their makers' checksums, and the app checks that Java is installed and new enough first.
-- New servers get ports no other server uses, the server's name as its message, and RCON with a new password so the app can save and stop them properly. NeoForge packs get their mod loader installed.
-- Modpacks created from their CurseForge address can be updated on schedule like the others.
+- **Update vanilla Minecraft servers.** A server whose start script runs Mojang's server jar has a **Minecraft** tab. Choose a newer release and click **Update…**: the jar comes from Mojang, checked against its checksum, the world is backed up, and the start script is pointed at the new jar.
+- **Go back.** The jar an update replaces is kept, so **Go back to the previous jar** undoes it. Restore the world's backup too, since it was opened in the newer version.
+- **Scheduled vanilla updates.** Tick a vanilla server on **Game updates** to move it to each new Minecraft release on schedule, so players whose launchers have updated can still join. Paper servers still stay on their Minecraft version.

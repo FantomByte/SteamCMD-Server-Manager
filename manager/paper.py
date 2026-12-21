@@ -310,9 +310,9 @@ def update(server, build, report):
     server.while_stopped(work, report)
 
 
-def previous(server):
-    """(jar name, version, build) the server can go back to, or None."""
-    marks, have = _marks(server), installed(server)
+def previous(server, find=None):
+    """(jar name, version, build) the server can go back to, or None. find tells what's installed: Paper by default."""
+    marks, have = _marks(server), (find or installed)(server)
     old = marks.get("previous")
     if not have or not old or os.path.normcase(marks.get("jar") or "") != os.path.normcase(os.path.basename(have["jar"])):
         return None
@@ -321,12 +321,12 @@ def previous(server):
     return old, marks.get("previous_version") or "", marks.get("previous_build")
 
 
-def go_back(server, report):
+def go_back(server, report, find=None):
     """Points the start script back at the jar from before the last update. The world isn't changed."""
-    back = previous(server)
+    back = previous(server, find)
     if not back:
         raise PaperError("There's no earlier jar to go back to.")
-    have = installed(server)
+    have = (find or installed)(server)
 
     def work():
         _point_script_at(server, have["jar"], os.path.join(server.dir, back[0]))

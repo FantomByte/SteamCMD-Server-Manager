@@ -3,7 +3,7 @@ import threading
 
 from PyQt5 import QtCore, QtWidgets as W
 
-from . import auto_update, curseforge, paper, settings
+from . import auto_update, curseforge, paper, settings, vanilla
 
 EVERY = 6 * 60 * 60 * 1000  # milliseconds between automatic checks
 
@@ -114,8 +114,13 @@ class UpdatesPage(W.QWidget):
                 result = auto_update.latest([s for s in servers if auto_update.can_check(s)]), ""
             except Exception as e:
                 result = {}, str(e) or type(e).__name__
+            releases = []
             for s in servers:
                 try:
+                    if not auto_update.is_pack(s) and vanilla.is_vanilla(s):
+                        releases = releases or vanilla.releases()
+                        result[0][s.id] = releases[0][0]
+                        continue
                     if auto_update.is_pack(s) and curseforge.key():
                         result[0][s.id] = auto_update.latest_pack(s).version
                     elif not auto_update.is_pack(s) and paper.is_paper(s):
@@ -238,6 +243,12 @@ class UpdatesPage(W.QWidget):
                 have, new = auto_update.pack_version(s), self.latest.get(s.id)
                 state = ("Modpack: needs a CurseForge API key to check" if not curseforge.key() else "" if not new else
                          "Modpack update available" if new != have else "Up to date")
+                rows.append((s.id, s.name, have, new or "", state, True))
+                continue
+            have_vanilla = vanilla.installed(s)
+            if have_vanilla:
+                have, new = have_vanilla["version"], self.latest.get(s.id)
+                state = "" if not new else "New Minecraft release" if new != have else "Up to date"
                 rows.append((s.id, s.name, have, new or "", state, True))
                 continue
             have_paper = paper.installed(s)

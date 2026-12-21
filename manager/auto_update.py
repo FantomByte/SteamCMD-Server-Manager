@@ -1,6 +1,7 @@
 """Updating game servers: what's out of date, updating several in a row, and doing it on a schedule. Modded Minecraft
 servers are updated to their modpack's newest version from CurseForge, which needs the CurseForge API key, and Paper
-servers to the newest stable build of their Minecraft version from PaperMC.
+servers to the newest stable build of their Minecraft version from PaperMC. Vanilla Minecraft servers go to Mojang's
+newest release.
 
 The schedule is a Windows scheduled task that starts this app with --scheduled-update, so it works while the app is
 closed. It has to run as administrator, because servers that are services can't be stopped without that."""
@@ -13,7 +14,7 @@ import sys
 import time
 from xml.sax.saxutils import escape
 
-from . import alerts, builds, curseforge, modpack, mods as server_mods, paper, paths, services, settings, steamcmd
+from . import alerts, builds, curseforge, modpack, mods as server_mods, paper, paths, services, settings, steamcmd, vanilla
 from .servers import ServerError, load_games, load_servers
 
 HISTORY = os.path.join(paths.DATA, "update-history.txt")
@@ -34,7 +35,7 @@ def is_pack(server):
 
 
 def can_schedule(server):
-    return can_check(server) or is_pack(server) or paper.is_paper(server)
+    return can_check(server) or is_pack(server) or paper.is_paper(server) or vanilla.is_vanilla(server)
 
 
 def paper_label(have):
@@ -269,7 +270,7 @@ def run_scheduled():
             record(f"{s.name}: couldn't tell which build is the latest.")
     mods = {s.id: mods_due(s) for s in waiting}
     waiting = [s for s in waiting if is_old(s, newest.get(s.id)) or mods[s.id]]
-    packs, papers = {}, {}
+    packs, papers, vanillas = {}, {}, {}
     for s in [s for s in chosen if is_pack(s)]:
         try:
             pack = latest_pack(s)
@@ -290,6 +291,17 @@ def run_scheduled():
         if paper.is_newer(paper.installed(s), build):
             papers[s.id] = build
             waiting.append(s)
+    plain = [s for s in chosen if not is_pack(s) and vanilla.is_vanilla(s)]
+    if plain:
+        try:
+            newest_release = vanilla.releases()[0]
+        except Exception as e:
+            failed, newest_release = True, None
+            record(f"Couldn't check Mojang for a new Minecraft release. {e}")
+        for s in plain if newest_release else []:
+            if vanilla.newer(vanilla.installed(s), [newest_release]):
+                vanillas[s.id] = newest_release
+                waiting.append(s)
     if not waiting:
         record("Checked for updates. Nothing new.")
     end, told = time.time() + PLAYER_WAIT, set()
@@ -314,6 +326,13 @@ def run_scheduled():
                     record(f"{s.name}: modpack updated from {before} to {packs[s.id].version}.")
                     alerts.send("update", f"{s.name} updated", f"{s.name}'s modpack was updated from {before} to "
                                 f"{packs[s.id].version}.")
+                    continue
+                if s.id in vanillas:
+                    before = vanilla.installed(s)["version"]
+                    vanilla.update(s, *vanillas[s.id], lambda _: None)
+                    record(f"{s.name}: Minecraft updated from {before} to {vanillas[s.id][0]}.")
+                    alerts.send("update", f"{s.name} updated", f"{s.name} was updated from Minecraft {before} to "
+                                f"{vanillas[s.id][0]}. Players need the same version to join.")
                     continue
                 if s.id in papers:
                     before = paper_label(paper.installed(s))
