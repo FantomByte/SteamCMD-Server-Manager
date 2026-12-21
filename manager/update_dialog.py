@@ -145,7 +145,7 @@ class UpdateDialog(W.QDialog):
             W.QMessageBox.information(self, "Updated", "The new version is in place. Open the app again to use it.")
         self.busy = False
         self.accept()
-        self.win.close()
+        self.win.quit_app()
 
     def reject(self):
         if not self.busy:

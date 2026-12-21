@@ -31,6 +31,8 @@ from .flow import FlowLayout
 from .server_tabs import BuildBox, CommandBox, PlayersTab, ReachDialog, wants_players_tab
 from . import builds, remote
 from .portal_page import PortalPage
+from .settings_page import SettingsPage
+from . import startup
 from .status_page import StatusPage
 from .update_dialog import UpdateButton
 from .updates_page import UpdatesPage
@@ -962,7 +964,7 @@ class Window(W.QMainWindow):
         self.resize(1120, 780)
         self.setMinimumSize(900, 560)
         self.job = self.download = None
-        self.last = None
+        self.last, self.quitting, self.tray_icon, self.told_tray = None, False, None, False
         self.games, errors = load_games()
         self.servers, more = load_servers(self.games)
         errors += more
@@ -1019,10 +1021,11 @@ class Window(W.QMainWindow):
         self.portal_page = PortalPage(self)
         self.steamcmd_page = SteamCmdPage(self)
         self.add_page = AddPage(self)
+        self.settings_page = SettingsPage(self, [("SteamCMD", self.steamcmd_page), ("Alerts", self.alerts_page),
+                                                 ("Uptime Kuma", self.status_page), ("Web portal", self.portal_page)])
         for page, name in ((self.services_page, "All services"), (self.updates_page, "Game updates"),
-                           (self.schedule_page, "Backups and restarts"), (self.alerts_page, "Alerts"),
-                           (self.status_page, "Uptime Kuma"), (self.portal_page, "Web portal"),
-                           (self.steamcmd_page, "SteamCMD"), (self.add_page, "Add a server")):
+                           (self.schedule_page, "Backups and restarts"), (self.add_page, "Add a server"),
+                           (self.settings_page, "Settings")):
             self.nav.addItem(name)
             self.nav_pages.append(page)
             self.stack.addWidget(page)
@@ -1035,6 +1038,7 @@ class Window(W.QMainWindow):
         self.poller = Poller(self.servers)
         self.poller.ready.connect(self.refresh)
         self.poller.start()
+        self.apply_tray()
         if errors:
             QtCore.QTimer.singleShot(0, lambda: W.QMessageBox.warning(
                 self, "Some servers couldn't be loaded", "\n".join(errors)))
@@ -1065,13 +1069,67 @@ class Window(W.QMainWindow):
 
     def relaunch(self):
         try:
-            services.run_elevated([], wait=False)
+            services.run_elevated(["--replacing"], wait=False)
         except services.Cancelled:
             return
         except services.ServiceError as e:
             W.QMessageBox.warning(self, "Not restarted", str(e))
             return
-        self.close()
+        self.quit_app()
+
+    # ---- the notification area ----
+    def apply_tray(self):
+        """Shows or hides the icon in the notification area, as the settings say."""
+        want = startup.tray_on() and W.QSystemTrayIcon.isSystemTrayAvailable()
+        if want and not self.tray_icon:
+            self.tray_icon = W.QSystemTrayIcon(self.windowIcon(), self)
+            self.tray_menu = W.QMenu(self)
+            self.tray_icon.setContextMenu(self.tray_menu)
+            self.tray_icon.activated.connect(self.tray_clicked)
+            self.fill_tray()
+            self.tray_icon.show()
+        elif not want and self.tray_icon:
+            self.tray_icon.hide()
+            self.tray_icon.deleteLater()
+            self.tray_icon = None
+            if not self.isVisible():
+                self.bring_back()
+
+    def tray_clicked(self, reason):
+        if reason in (W.QSystemTrayIcon.Trigger, W.QSystemTrayIcon.DoubleClick):
+            self.bring_back()
+
+    def bring_back(self):
+        if self.isMinimized() or not self.isVisible():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def fill_tray(self):
+        """The icon's menu: the window, each server and how it is, and quitting."""
+        if not self.tray_icon:
+            return
+        snaps = (self.last or {}).get("servers", {})
+        states = [(s, snaps.get(s.id, {}).get("state", "…")) for s in self.servers]
+        running = sum(1 for s in self.servers if snaps.get(s.id, {}).get("running"))
+        self.tray_icon.setToolTip(f"{paths.NAME}\n{running} of {len(self.servers)} servers running")
+        menu = self.tray_menu
+        if menu.isVisible():
+            return  # it's open: it's brought up to date next time
+        menu.clear()
+        menu.addAction(f"Open {paths.NAME}", self.bring_back)
+        menu.addSeparator()
+        for s, state in states:
+            act = menu.addAction(self.icon(s, state), f"{s.name}  ·  {state}")
+            act.triggered.connect(lambda _=False, i=s.id: (self.bring_back(), self.show_page(self.pages[i])))
+        menu.addSeparator()
+        menu.addAction("Quit", self.quit_app)
+
+    def quit_app(self):
+        """Closes the app for good, rather than to the notification area."""
+        self.quitting = True
+        if not self.close():
+            self.quitting = False
 
     def ask(self, title, text, action, no="Cancel"):
         box = W.QMessageBox(W.QMessageBox.Question, title, f"{title}\n\n{text}", parent=self)
@@ -1096,7 +1154,10 @@ class Window(W.QMainWindow):
         server = next((i for i, p in self.pages.items() if p is page), None)
         if server:
             self.tree.choose(server)
-        elif page in self.nav_pages:
+        elif self.settings_page.holds(page):
+            self.settings_page.open(page)
+            page = self.settings_page
+        if page in self.nav_pages:
             self.nav.setCurrentRow(self.nav_pages.index(page))
         self._show(page)
 
@@ -1265,6 +1326,7 @@ class Window(W.QMainWindow):
         self.portal_page.buttons()
         self.steamcmd_page.refresh()
         self.add_page.refresh()
+        self.fill_tray()
 
     def unsaved(self):
         return any(f.changes() for p in self.pages.values() for f in p.forms + [p.api_page] if f) or any(
@@ -1278,6 +1340,14 @@ class Window(W.QMainWindow):
                 [sidebar.width(), max(1, self.sides.width() - sidebar.width())]))
 
     def closeEvent(self, event):
+        if not self.quitting and self.tray_icon and startup.close_to_tray():
+            event.ignore()
+            self.hide()
+            if not self.told_tray:
+                self.told_tray = True
+                self.tray_icon.showMessage(paths.NAME, "Still running in the notification area. Right-click its icon to "
+                                           "quit.", W.QSystemTrayIcon.Information, 4000)
+            return
         if self.job or self.download:
             W.QMessageBox.information(self, "Still working", "Wait for the current step to finish, then close.")
             return event.ignore()
@@ -1285,10 +1355,14 @@ class Window(W.QMainWindow):
             return event.ignore()
         self.poller.stop()
         self.save_width()
+        if self.tray_icon:
+            self.tray_icon.hide()
         event.accept()
+        W.QApplication.instance().quit()
 
 
-def start():
+def start(only_one=False):
+    """(app, window). With only_one, a copy that's already running is asked to show itself instead, and window is None."""
     os.makedirs(paths.DATA, exist_ok=True)
     W.QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling)
     W.QApplication.setAttribute(QtCore.Qt.AA_UseHighDpiPixmaps)
@@ -1304,14 +1378,53 @@ def start():
     app.setPalette(pal)
     app.setStyleSheet(STYLE.format(**colors))
     app.setWindowIcon(QtGui.QIcon(os.path.join(paths.APP, "manager", "icon.ico")))
+    app.setQuitOnLastWindowClosed(False)  # closing to the notification area hides the only window; quitting is explicit
+    if only_one and "--replacing" not in sys.argv and already_running():
+        return app, None
     window = Window()
     paths.leave_children_alone()
     return app, window
 
 
+def instance_name():
+    return f"{paths.NAME} {os.environ.get('USERNAME', '')}".replace("\\", "-")
+
+
+def already_running():
+    """Asks a copy that's already running to show its window. True if there is one."""
+    from PyQt5 import QtNetwork
+    sock = QtNetwork.QLocalSocket()
+    sock.connectToServer(instance_name())
+    if not sock.waitForConnected(500):
+        return False
+    sock.write(b"show")
+    sock.flush()
+    sock.waitForBytesWritten(500)
+    sock.disconnectFromServer()
+    return True
+
+
+def listen(window, tries=15):
+    """Lets a copy started later bring this one's window up instead. A copy that replaces this one, after an update or
+    to run as administrator, takes over once this one has closed."""
+    from PyQt5 import QtNetwork
+    server = QtNetwork.QLocalServer(window)
+    server.newConnection.connect(lambda: (server.nextPendingConnection(), window.bring_back()))
+    if not server.listen(instance_name()):
+        QtNetwork.QLocalServer.removeServer(instance_name())
+        if not server.listen(instance_name()) and tries:
+            QtCore.QTimer.singleShot(1000, lambda: listen(window, tries - 1))
+            return
+    window.instance_server = server
+
+
 def run():
-    app, window = start()
-    window.show()
+    app, window = start(only_one=True)
+    if not window:
+        return 0
+    listen(window)
+    if not (startup.TRAY_ARG in sys.argv and window.tray_icon):  # started with Windows, it's only the icon
+        window.show()
     window.load_art()
     threading.Thread(target=status.keep_current, daemon=True).start()
     window.update_button.begin()
@@ -1327,6 +1440,8 @@ def self_test(report):
         app, window = start()
         window.poller.stop()
         helper = subprocess.run([sys.executable, *paths.arguments("--ctrl-c", "0")], stdin=subprocess.DEVNULL)
+        from PyQt5 import QtNetwork
+        result["one_copy"] = QtNetwork.QLocalServer is not None
         result.update(games=sorted(window.games), servers=len(window.servers), data=paths.DATA, helper=helper.returncode,
                       icon=not app.windowIcon().isNull(), ssl=ssl.OPENSSL_VERSION,
                       pictures=b"jpg" in QtGui.QImageReader.supportedImageFormats())

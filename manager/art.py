@@ -20,7 +20,8 @@ FOLDER = os.path.join(paths.DATA, "art")
 STORE = "https://store.steampowered.com/api/appdetails?filters=basic&appids="
 ICONS = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/"
 MINECRAFT = "https://www.minecraft.net/etc.clientlibs/minecraftnet/clientlibs/clientlib-site/resources/android-icon-192x192.png"
-HOSTS = ("store.steampowered.com", "www.minecraft.net", "media.forgecdn.net")
+HOSTS = ("store.steampowered.com", "www.minecraft.net", "media.forgecdn.net", "papermc.io")
+PAPER = "https://papermc.io/assets/logo/256x.png"
 LIMIT, KEEP = 5 * 2 ** 20, 60 * 24 * 3600
 WIDTH, HEIGHT = 150, 70
 
@@ -44,8 +45,11 @@ def brand_of(server):
     if os.path.isdir(os.path.join(server.dir, "mods")):
         from . import modpack
         slug = re.sub(r"[^\w-]", "", modpack.options(server)["slug"])
+    from . import paper
     if slug:
         brand.update(key="curseforge-" + slug, slug=slug, own=os.path.join(server.dir, "server-icon.png"), fallback=vanilla)
+    elif paper.is_paper(server):
+        brand.update(key="paper", url=PAPER, fallback=vanilla)
     else:
         brand.update(vanilla)
     return brand

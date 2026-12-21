@@ -33,14 +33,14 @@ if it can't find it.
 
 ## Adding servers
 
-![The page for adding a server you have, or installing a new one](docs/add.png)
+![The page for adding a server you have, or installing a new one, here a new Paper Minecraft server](docs/add.png)
 
 **A server you already have:** click **Find servers on this PC**, or choose its folder. The app looks in the first few
 folder levels of each drive and in your Steam libraries. Then choose the script you start it with. Adding a server
 doesn't change its files, unless you have the app create a start script for it.
 
 **A new server:** choose the game, a name and where to install it. The page shows the exact folder and the free space
-first. Servers are downloaded with SteamCMD, which the **SteamCMD** page can install for you (Terraria comes from
+first. Servers are downloaded with SteamCMD, which **Settings → SteamCMD** can install for you (Terraria comes from
 terraria.org). The app then creates a start script if the game needs one. If you stop a download, install to the same
 folder again to carry on.
 
@@ -51,6 +51,18 @@ page or player list for it. It can't install servers that Steam only gives to ac
 of a server the app doesn't know adds it in the same way.
 
 You can add several servers of the same game. Give each its own ports in its settings.
+
+### Settings, start-up and the notification area
+
+**Settings** holds what's set up once: **General**, **SteamCMD**, **Alerts**, **Uptime Kuma** and **Web portal**.
+
+![Settings, General: starting with Windows, the notification area and the CurseForge key](docs/app-settings.png)
+
+Under **General**, choose whether the app starts when you sign in to Windows, normally or as administrator. As
+administrator, Windows asks once to set it up, then never asks when you change a service. Either way it starts in the
+notification area, without its window. Its icon there shows each server and how it is: click it to open the window,
+or right-click and **Quit**. Closing the window keeps the app running there, unless you turn that off. Starting the app
+again brings up the copy that's already running. **General** is also where the CurseForge API key is kept.
 
 ### Arranging the sidebar
 
@@ -112,7 +124,9 @@ to the newest release by themselves, so this keeps them able to join.
 
 ### Updating Paper
 
-A server whose start script runs a Paper jar has a **Paper** tab. Builds come from PaperMC's download service and are checked
+![The Paper tab of a Minecraft server, with a newer build and a newer Minecraft version](docs/paper.png)
+
+Paper servers show PaperMC's logo. A server whose start script runs a Paper jar has a **Paper** tab. Builds come from PaperMC's download service and are checked
 against its checksums. Updating stops the server, backs up its world, points the start script at the new jar and starts it
 again. The old jar stays, so **Go back to the previous jar** undoes the last update. Only stable builds are offered.
 
@@ -220,7 +234,7 @@ they're restarted without a warning.
 
 ## Alerts
 
-The **Alerts** page sends a message to Discord, Gotify, ntfy or any address that takes JSON when:
+**Settings → Alerts** sends a message to Discord, Gotify, ntfy or any address that takes JSON when:
 
 - a server stops without being stopped from the app, which usually means it crashed,
 - it keeps crashing (3 times in 15 minutes), and when it's running again,
@@ -309,7 +323,7 @@ and mods put there by hand can't be, because it isn't known where they came from
 
 ![The Uptime Kuma page, with an address to monitor for each server](docs/uptime-kuma.png)
 
-The **Uptime Kuma** page turns on a small status page with an address for each server. Add one to Uptime Kuma as an **HTTP(s)**
+**Settings → Uptime Kuma** turns on a small status page with an address for each server. Add one to Uptime Kuma as an **HTTP(s)**
 monitor: it answers 200 while the server is running or starting, and 503 when it isn't, also if you stopped it yourself. Allow a
 few retries so that updates and restarts don't set off an alert. `/status` lists all servers as JSON, and `/` shows them as a page.
 
@@ -320,7 +334,7 @@ your router. Up means that the server's program is running, not that players can
 
 ## Web portal
 
-The **Web portal** page turns on a web page for your servers, to use from a browser on another PC or your phone. Choose a
+**Settings → Web portal** turns on a web page for your servers, to use from a browser on another PC or your phone. Choose a
 password of at least 10 characters, choose whether only this PC or your network may open it, and click **Save**. The page
 shows the address to open, such as `http://192.168.1.10:8770/`. Like the Uptime Kuma page, it runs as a Windows scheduled
 task, so it works while the app is closed and when nobody is signed in.

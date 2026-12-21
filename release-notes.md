@@ -1,3 +1,6 @@
-- **Update vanilla Minecraft servers.** A server whose start script runs Mojang's server jar has a **Minecraft** tab. Choose a newer release and click **Update…**: the jar comes from Mojang, checked against its checksum, the world is backed up, and the start script is pointed at the new jar.
-- **Go back.** The jar an update replaces is kept, so **Go back to the previous jar** undoes it. Restore the world's backup too, since it was opened in the newer version.
-- **Scheduled vanilla updates.** Tick a vanilla server on **Game updates** to move it to each new Minecraft release on schedule, so players whose launchers have updated can still join. Paper servers still stay on their Minecraft version.
+- **Settings.** A new **Settings** item in the sidebar holds what's set up once: **General**, **SteamCMD**, **Alerts**, **Uptime Kuma** and **Web portal**. The sidebar keeps your servers, **All services**, **Game updates**, **Backups and restarts** and **Add a server**.
+- **Start with Windows.** Under **Settings → General**, have the app start when you sign in, normally or as administrator. As administrator, Windows asks once to set it up and then never asks when you change a service.
+- **Notification area icon.** The app has an icon there showing each server and how it is. Click it to open the window, or right-click for a server's page or **Quit**. Closing the window keeps the app running there, unless you turn that off. Starting the app again brings up the copy that's already running.
+- **CurseForge key in Settings.** Enter, change or remove the CurseForge API key under **Settings → General**.
+- **Paper icon.** Paper servers show PaperMC's logo.
+- **New screenshots** in the README.

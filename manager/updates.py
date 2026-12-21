@@ -132,7 +132,8 @@ def swap(new, exe=None):
 
 
 def restart():
-    subprocess.Popen([sys.executable], env=fresh_environment(), cwd=os.path.dirname(sys.executable))
+    subprocess.Popen([sys.executable, *paths.arguments("--replacing")], env=fresh_environment(),
+                     cwd=os.path.dirname(sys.executable))
 
 
 def _remove(path):

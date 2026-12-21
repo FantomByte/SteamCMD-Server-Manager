@@ -40,6 +40,17 @@ class Pictures(Case):
         fetch.assert_called_once_with(art.MINECRAFT)  # no header picture is asked for
         self.assertEqual(color_of(art._icon(brand)), "#00ff00")
 
+    def test_paper_server_gets_papers_logo(self):
+        from tests.test_paper import jar
+        self.put("paper-26.2-112.jar", jar("26.2"))
+        self.put("start.bat", "java -jar paper-26.2-112.jar nogui\n")
+        brand = art.brand_of(self.server())
+        self.assertEqual((art.ident(brand), brand["url"], art.ident(brand["fallback"])), ("paper", art.PAPER, "minecraft"))
+        with mock.patch.object(art.urllib.request, "urlopen") as opened:
+            opened.return_value.__enter__.return_value.read.return_value = png("#ffffff")
+            self.assertTrue(art.get(brand))  # papermc.io is allowed
+        self.assertEqual(color_of(art._icon(brand)), "#ffffff")
+
     def test_modpack_server_gets_its_logo_from_curseforge(self):
         self.put("mods/a.jar", b"")
         brand = art.brand_of(self.server(modpack={"slug": "all-the-mods-11"}))

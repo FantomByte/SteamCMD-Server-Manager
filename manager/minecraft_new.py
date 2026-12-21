@@ -258,7 +258,7 @@ def _pack(folder, choice, memory_gb, report):
             raise CreateError("Enter the pack's CurseForge address, such as "
                               "https://www.curseforge.com/minecraft/modpacks/all-the-mods-10, or choose its server files.")
         if not curseforge.key():
-            raise CreateError("Finding packs on CurseForge needs a CurseForge API key. Add it on the API keys page, or "
+            raise CreateError("Finding packs on CurseForge needs a CurseForge API key. Add it under Settings, or "
                               "download the pack's server files in your browser and choose the zip.")
         try:
             pack = curseforge.latest(slug)
