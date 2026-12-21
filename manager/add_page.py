@@ -4,10 +4,10 @@ import os
 
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 
-from . import configs, deploy, other, services, settings, steamcmd
+from . import configs, curseforge, deploy, minecraft_new, other, services, settings, steamcmd
 from .servers import ServerError
 
-OTHER = "other"
+OTHER, MINECRAFT = "other", "minecraft"
 NEW, NONE = object(), ""  # choices for the start script besides a file name
 UNCHANGED = "Adding a server doesn't change its files, unless you have the app create a start script for it."
 
@@ -228,7 +228,7 @@ class AddPage(W.QWidget):
         form.setHorizontalSpacing(18)
         self.game = W.QComboBox()
         for g in sorted(window.games.values(), key=lambda g: g["name"].lower()):
-            if (g.get("steam_app_id") or g.get("setup")) and g.get("installable", True):
+            if (g.get("steam_app_id") or g.get("setup")) and g.get("installable", True) or g["id"] == MINECRAFT:
                 self.game.addItem(g["name"], g["id"])
         self.game.addItem("Another game (Steam App ID)…", OTHER)
         self.game.setMaximumWidth(320)
@@ -270,8 +270,10 @@ class AddPage(W.QWidget):
         form.addRow("Name", self.name)
         form.addRow("Version", self.branch)
         self.branch_label = form.labelForField(self.branch)
+        self._minecraft_rows(form)
         form.addRow("Install in", row)
         form.addRow("", self.goes_to)
+        form.addRow("", self.eula_row)
         form.addRow("", buttons)
         layout.addWidget(new)
         self.progress = W.QLabel("", objectName="muted")
@@ -282,6 +284,141 @@ class AddPage(W.QWidget):
         self.name.textChanged.connect(self.preview)
         self.place.textChanged.connect(self.preview)
         self.game_changed()
+
+    # ---- Minecraft ----
+    def _minecraft_rows(self, form):
+        self.mc_versions, self.mc_loaded, self.mc_rows = {}, set(), []
+        self.kind = W.QComboBox()
+        for key, label in minecraft_new.KINDS:
+            self.kind.addItem(label, key)
+        self.kind.setMaximumWidth(320)
+        self.kind.currentIndexChanged.connect(self.kind_changed)
+        self.mc_version = W.QComboBox()
+        self.mc_version.setMinimumWidth(180)
+        self.mc_note = W.QLabel("", objectName="muted")
+        version_row = W.QWidget()
+        row = W.QHBoxLayout(version_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.mc_version)
+        row.addWidget(self.mc_note, 1)
+        self.pack = W.QLineEdit(placeholderText="Its CurseForge address, such as https://www.curseforge.com/minecraft/"
+                                                "modpacks/all-the-mods-10")
+        self.pack.textChanged.connect(lambda _: self.preview())
+        pack_row = W.QWidget()
+        row = W.QHBoxLayout(pack_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+        row.addWidget(self.pack, 1)
+        row.addWidget(W.QPushButton("Choose its server files…", clicked=self.browse_pack))
+        self.memory = W.QSpinBox(suffix=" GB", minimum=1, maximum=64, value=4)
+        self.memory.setMaximumWidth(120)
+        self.eula = W.QCheckBox("I agree to the Minecraft EULA")
+        self.eula.toggled.connect(lambda _: self.refresh())
+        eula_row = W.QWidget()
+        row = W.QHBoxLayout(eula_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.eula)
+        row.addWidget(W.QLabel(f"<a href='{minecraft_new.EULA}'>Read it</a>. Every Minecraft server needs this.",
+                               objectName="muted", openExternalLinks=True), 1)
+        for label, widget in (("Kind", self.kind), ("Minecraft version", version_row), ("Modpack", pack_row),
+                              ("Memory", self.memory)):
+            form.addRow(label, widget)
+            self.mc_rows.append((form.labelForField(widget), widget))
+        self.version_row, self.pack_row, self.eula_row = version_row, pack_row, eula_row
+        self.mc_rows.append((None, eula_row))  # put above the button once that row is there
+
+    def minecraft(self):
+        return self.game.currentData() == MINECRAFT
+
+    def show_minecraft_rows(self):
+        on, pack = self.minecraft(), self.kind.currentData() == "curseforge"
+        for label, widget in self.mc_rows:
+            shown = on and (widget is not self.version_row or not pack) and (widget is not self.pack_row or pack)
+            widget.setVisible(shown)
+            if label:
+                label.setVisible(shown)
+
+    def kind_changed(self):
+        kind = self.kind.currentData()
+        self.memory.setValue(8 if kind == "curseforge" else 4)
+        self.show_minecraft_rows()
+        self.fill_versions()
+        self.preview()
+
+    def fill_versions(self):
+        kind = self.kind.currentData()
+        if not self.minecraft() or kind == "curseforge":
+            return
+        self.mc_version.clear()
+        found = self.mc_versions.get(kind)
+        if not found:
+            self.mc_note.setText("Getting the versions…")
+            if kind not in self.mc_loaded:
+                self.load_versions(kind)
+            return self.refresh()
+        versions, best = found
+        for v in versions:
+            self.mc_version.addItem(v, v)
+        self.mc_version.setCurrentIndex(max(0, self.mc_version.findData(best)))
+        self.mc_note.setText("Newest release chosen." if kind == "vanilla" else
+                             "The newest with a stable Paper build is chosen.")
+        self.refresh()
+
+    def load_versions(self, kind):
+        found, problem = {}, []
+        self.mc_loaded.add(kind)
+
+        def work(_):
+            try:
+                if kind == "vanilla":
+                    versions = [v for v, _ in minecraft_new.vanilla_versions()]
+                    found["v"] = (versions, versions[0] if versions else "")
+                else:
+                    found["v"] = minecraft_new.paper_versions()
+            except ServerError as e:
+                problem.append(str(e))
+
+        def done():
+            if "v" in found:
+                self.mc_versions[kind] = found["v"]
+            else:
+                self.mc_loaded.discard(kind)  # tried again next time
+                self.mc_note.setText(problem[0] if problem else "")
+            if self.kind.currentData() == kind:
+                self.fill_versions()
+        self.win.run_job("Getting Minecraft versions", work, done=done)
+
+    def browse_pack(self):
+        path, _ = W.QFileDialog.getOpenFileName(self, "Choose the pack's server files", "", "Server files (*.zip)")
+        if path:
+            self.pack.setText(os.path.normpath(path))
+
+    def create_minecraft(self, folder):
+        kind = self.kind.currentData()
+        choice = self.pack.text().strip() if kind == "curseforge" else self.mc_version.currentData()
+        if not choice:
+            return W.QMessageBox.warning(self, "Not ready", "Enter the modpack's CurseForge address, or choose its server "
+                                         "files." if kind == "curseforge" else "Choose a Minecraft version.")
+        entry = {"id": settings.new_id(MINECRAFT), "name": self.name.text().strip(), "install_dir": folder}
+        result, memory, agreed = [], self.memory.value(), self.eula.isChecked()
+        self.out.clear()
+        self.progress.setText("Starting…")
+        self.stopped = False
+        servers = list(self.win.servers)
+        self.win.run_job(f"Creating {entry['name']}", lambda report: result.append(minecraft_new.create(
+            kind, entry, choice, memory, servers, report, agreed)), self.show_line,
+            done=lambda: self.created(result[0]), background=True)
+
+    def created(self, entry):
+        if entry["id"] in self.win.pages:
+            entry["id"] = settings.new_id(MINECRAFT)
+        if self.win.put_server(entry, show=False):
+            self.eula.setChecked(False)
+            self.pack.clear()
+            self.game_changed()
+            if self.win.ask(f"{entry['name']} is ready", "Start it from its page. The first start makes the world, which "
+                            "takes a minute or two. Players join on the port shown on its Overview tab.", "Show it"):
+                self.win.show_page(self.win.pages[entry["id"]])
 
     # ---- a server that's already there ----
     def known(self):
@@ -398,9 +535,11 @@ class AddPage(W.QWidget):
         return out
 
     # ---- a new server ----
-    def usual_place(self):
-        """Next to the servers that are already there."""
+    def usual_place(self, game=None):
+        """Next to the servers that are already there: those of the same game, if there are any."""
         parents = [os.path.dirname(s.dir) for s in self.win.servers if not s.in_steam]
+        same = [os.path.dirname(s.dir) for s in self.win.servers if not s.in_steam and s.d.get("id") == game]
+        parents = same or parents
         return max(parents, key=parents.count) if parents else ""
 
     def current_game(self):
@@ -412,6 +551,10 @@ class AddPage(W.QWidget):
         game, choosing = self.current_game(), self.game.currentData() == OTHER
         self.app_row.setVisible(choosing)
         self.app_label.setVisible(choosing)
+        self.show_minecraft_rows()
+        self.fill_versions()
+        if os.path.normcase(self.place.text()) in {os.path.normcase(self.usual_place(g)) for g in [None, *self.win.games]}:
+            self.place.setText(self.usual_place(self.game.currentData()))
         if not game:
             self.branch.hide()
             self.branch_label.hide()
@@ -450,7 +593,10 @@ class AddPage(W.QWidget):
             free = deploy.free_space(folder)
             if free is None:
                 raise ServerError(f"There's no drive for {folder}.")
-            text, self.ok = f"Goes in {folder}. Needs about {game['size_gb']} GB, and {free:.0f} GB is free there.", True
+            if self.minecraft():
+                text, self.ok = f"Goes in {folder}. {free:.0f} GB is free there.", True
+            else:
+                text, self.ok = f"Goes in {folder}. Needs about {game['size_gb']} GB, and {free:.0f} GB is free there.", True
         except (ServerError, OSError) as e:
             text, self.ok = str(e), False
         self.goes_to.setText(text)
@@ -461,6 +607,8 @@ class AddPage(W.QWidget):
             folder = self.target()
         except (ServerError, OSError) as e:
             return W.QMessageBox.warning(self, "Can't install there", str(e))
+        if self.minecraft():
+            return self.create_minecraft(folder)
         game = self.current_game()
         if game.get("steam_app_id") and not self.has_steamcmd():
             return
@@ -519,7 +667,13 @@ class AddPage(W.QWidget):
         for w in (self.game, self.app, self.name, self.branch, self.place, self.browse_b):
             w.setEnabled(not loading)
         self.app_b.setEnabled(not loading and not busy)
-        self.install_b.setEnabled(not loading and self.ok)
+        mc = self.minecraft()
+        for w in (self.kind, self.mc_version, self.pack, self.memory, self.eula):
+            w.setEnabled(not loading)
+        self.install_b.setText("Create" if mc else "Install")
+        self.install_b.setEnabled(not loading and self.ok and (not mc or self.eula.isChecked() and (
+            self.kind.currentData() == "curseforge" and bool(self.pack.text().strip()) or
+            self.kind.currentData() != "curseforge" and self.mc_version.count() > 0)))
         self.progress.setVisible(loading)
         self.cancel_b.setVisible(loading and bool((self.current_game() or {}).get("steam_app_id")))
 

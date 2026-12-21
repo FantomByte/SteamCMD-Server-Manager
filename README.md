@@ -82,6 +82,20 @@ The app manages Java Edition servers you already have: vanilla, Paper, Forge, Ne
 lists folders with a `server.properties` and `eula.txt`, except ones with "backup" in their path. It can't install a new Minecraft
 server, or update vanilla or Fabric ones. Paper servers can be updated: see below.
 
+### Creating a Minecraft server
+
+Choose **Minecraft** under **Install a new server** on the **Add a server** page, then the kind:
+
+- **Vanilla**: Minecraft's own server, from Mojang.
+- **Paper**: the newest stable build of the version you choose, from PaperMC.
+- **CurseForge modpack**: enter the pack's CurseForge address (which needs a CurseForge API key), or download its server
+  files in your browser and choose the zip. NeoForge packs get their mod loader installed; other packs' start scripts
+  install theirs the first time they start.
+
+Choose the memory, and agree to the Minecraft EULA. Downloads are checked against their makers' checksums. The app writes a
+start script (vanilla and Paper), picks ports no other server uses, and turns on RCON with a new password so it can save
+and stop the server properly. Java must be installed first: the app checks the version is new enough.
+
 Stop and restart servers from the app. It has the server save and close first, where NSSM on its own ends it after 1.5 seconds.
 That works best with RCON on (Settings tab, with a password). Without it the app types into the server's window. Don't
 forward the RCON port on your router.

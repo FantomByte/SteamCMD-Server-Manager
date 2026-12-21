@@ -1,4 +1,4 @@
-- **Update Paper Minecraft servers.** A server whose start script runs a Paper jar has a **Paper** tab. **Update…** gets the newest stable build of its Minecraft version from PaperMC, checked against PaperMC's checksum. The server is stopped, its world backed up, the start script pointed at the new jar, and the server started again.
-- **Move to a newer Minecraft version.** A separate choice on the Paper tab, since it upgrades the world and plugins may need new versions. The tab says when PaperMC has stopped supporting your version, and the app checks the start script's Java is new enough first.
-- **Go back.** The jar an update replaces is kept, so **Go back to the previous jar** undoes the last update. Jars you put there yourself are never deleted.
-- **Scheduled Paper updates.** Paper servers can be ticked on **Game updates**. On schedule they get new builds of the Minecraft version they're on, never a newer version.
+- **Create a Minecraft server.** On **Add a server**, choose **Minecraft** under **Install a new server**, then **Vanilla** (from Mojang), **Paper** (newest stable build, from PaperMC) or **CurseForge modpack** (by its address, which needs a CurseForge API key, or from server files you downloaded).
+- Choose the Minecraft version, the memory, and agree to the Minecraft EULA. Downloads are checked against their makers' checksums, and the app checks that Java is installed and new enough first.
+- New servers get ports no other server uses, the server's name as its message, and RCON with a new password so the app can save and stop them properly. NeoForge packs get their mod loader installed.
+- Modpacks created from their CurseForge address can be updated on schedule like the others.
