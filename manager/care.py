@@ -1,7 +1,8 @@
 """What the app does with a server by itself: restart it when it uses too much memory or hangs, stop it when nobody has
-played for a while, and let friends start it. This is the part that keeps the choices and decides; care_task.py acts.
+played for a while, let friends start it, and send it messages and commands at set times (timed.py). This is the part that keeps the choices and decides; care_task.py acts.
 
-It's only for servers that run as a Windows service, because a background task can't reach windows on the desktop."""
+Restarting, stopping and starting is only for servers that run as a Windows service, because a background task can't reach
+windows on the desktop."""
 import datetime
 import subprocess
 import time
@@ -9,7 +10,7 @@ from xml.sax.saxutils import escape
 
 from . import auto_update, paths, services, settings, status
 
-DEFAULT = {"memory_gb": 0, "hang": False, "idle_minutes": 0, "friends": False}  # 0 and False are off
+DEFAULT = {"memory_gb": 0, "hang": False, "idle_minutes": 0, "friends": False, "timed": []}  # 0 and False are off
 OVER = 3 * 60  # seconds over the memory limit before it counts
 SILENT, SILENT_TRIES = 5 * 60, 4  # seconds without an answer, and at least this many tries, before it counts as hanging
 AGAIN = 3600  # a server is restarted at most once in this time, so that a limit that's too low can't make it loop
@@ -38,7 +39,7 @@ def acts(r):
 def wanted():
     """Whether the task has anything to do."""
     known = {e.get("id") for e in settings.servers()}
-    return discord()["on"] or any(acts(rules(i)) for i in _saved().get("servers") or {} if i in known)
+    return discord()["on"] or any(acts(rules(i)) or any(e.get("on") for e in rules(i)["timed"]) for i in _saved().get("servers") or {} if i in known)
 
 
 def can_count(server):

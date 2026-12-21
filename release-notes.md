@@ -1,6 +1,11 @@
-- **History.** Each server has a **History** tab with graphs of its players, CPU and memory over the last day or week, and a list of when it started, stopped, crashed or was restarted. It's recorded every minute if you use Uptime Kuma, alerts or backups every few hours. Otherwise click **Start recording**.
-- **Automatic restarts.** On the new **Automation** tab, have a server restarted when it uses too much memory, or when it runs but no longer answers.
-- **Stop when empty, start on demand.** Have a server stopped when nobody has played for a while, and let friends start it again: from the web portal with a password of their own, or from Discord with a bot you make yourself. **Settings → Discord** explains how. Friends can't stop or change anything.
-- **Minecraft plugins and mods.** Paper servers have a **Plugins** tab, and Fabric, NeoForge and Forge servers a **Mods** tab, to search [Modrinth](https://modrinth.com), install, update and remove them. Ones you already have are recognised. On a modpack's server, only mods you added yourself are changed.
+- **Java.** **Settings → Java** installs the Java that Minecraft servers need and keeps it up to date. It uses Eclipse Temurin. An update stays in the same folder, so start scripts and services keep working. Servers running on it are stopped for the update, then started again.
+- **NeoForge, Fabric and Forge.** Create a Minecraft server with one of these mod loaders, and update the loader on a server without a modpack. The world is backed up first, and you can go back to the previous version.
+- **Messages and commands at set times.** On the **Automation** tab, have a message or a command sent to a server at the times you choose, or every so often. It works for games that take commands, such as Minecraft, Palworld and 7 Days to Die.
+- **Who played.** The **History** tab can keep who played, when and for how long. It's off until you turn it on for a server, because it's about your friends: tell them.
+- **Enough memory.** Before starting a server, the app checks that the PC has enough free memory for it, and asks you if it doesn't. Change or turn this off under **Settings → General**.
+- **Moving to another PC.** Export the app's settings to a file and import them on another PC. Passwords, tokens and keys aren't in the file, and neither are the servers' own files.
 
-Everything on the Automation tab is off until you turn it on, and needs the server to run as a Windows service. It runs as a scheduled task with administrator rights. The Discord bot's token is kept unencrypted with the app's data.
+Fixed:
+- A Minecraft server that was just restarted could show as running before it was ready.
+- When adding a Minecraft server, the version list could get stuck after changing the kind of server, or keep retrying without an internet connection.
+- The **Add a server** page scrolls when the window is too small for it.

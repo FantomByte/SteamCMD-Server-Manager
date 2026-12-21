@@ -54,16 +54,36 @@ You can add several servers of the same game. Give each its own ports in its set
 
 ### Settings, start-up and the notification area
 
-**Settings** holds what's set up once: **General**, **SteamCMD**, **Alerts**, **Uptime Kuma**, **Web portal** and
+**Settings** holds what's set up once: **General**, **SteamCMD**, **Java**, **Alerts**, **Uptime Kuma**, **Web portal** and
 **Discord**.
 
-![Settings, General: starting with Windows, the notification area and the CurseForge key](docs/app-settings.png)
+![Settings, General: starting with Windows, the notification area, the memory check and the CurseForge key](docs/app-settings.png)
 
 Under **General**, choose whether the app starts when you sign in to Windows, normally or as administrator. As
 administrator, Windows asks once to set it up, then never asks when you change a service. Either way it starts in the
 notification area, without its window. Its icon there shows each server and how it is: click it to open the window,
 or right-click and **Quit**. Closing the window keeps the app running there, unless you turn that off. Starting the app
 again brings up the copy that's already running. **General** is also where the CurseForge API key is kept.
+
+### Enough memory to start a server
+
+Before a server starts, the app checks that the PC has enough free memory for it, because when memory runs out every server slows
+down or crashes. It goes by the most the server used in the last 8 days, if its [history](#history) is recorded, or by the memory
+limit in a Minecraft server's settings. If neither is known, it only looks for 2 GB. Servers that have just started are counted
+with what they usually grow to. If it won't fit, you're asked whether to start it anyway, and friends can't start it. Under
+**Settings → General**, choose how much to keep free for Windows, or turn the check off. Restarts, updates and services that
+Windows starts itself aren't checked.
+
+### Moving to another PC
+
+**Export settings…** under **Settings → General** keeps the server list, sidebar, schedules, automation, alerts and other settings
+in one file, for a new PC or after reinstalling Windows. Passwords, tokens and keys aren't in it. The servers' own files, worlds and
+backups aren't either, so copy those yourself.
+
+On the other PC, click **Import settings…** and choose the file. It lists the servers and whether their folders are there. If
+they moved, **Find the missing ones in…** looks for them under another folder or drive. Importing replaces the app's settings on
+that PC, keeps a copy of the ones it had, and sets up the scheduled tasks again. It then lists what's left to do, such as entering
+passwords and creating the Windows services. Only import files you made yourself, because they say which programs to run.
 
 ### Arranging the sidebar
 
@@ -93,8 +113,7 @@ server and its files alone. The list is kept in `settings.json`.
 
 The app manages Java Edition servers you already have: vanilla, Paper, Forge, NeoForge and Fabric. **Find servers on this PC**
 lists folders with a `server.properties` and `eula.txt`, except ones with "backup" in their path. It can also create
-vanilla, Paper and CurseForge servers, and update vanilla, Paper and modpack servers: see below. It can't update Fabric, NeoForge
-or Forge themselves on a server without a modpack.
+all of these and CurseForge modpacks, and update them: see below.
 
 ### Creating a Minecraft server
 
@@ -102,17 +121,37 @@ Choose **Minecraft** under **Install a new server** on the **Add a server** page
 
 - **Vanilla**: Minecraft's own server, from Mojang.
 - **Paper**: the newest stable build of the version you choose, from PaperMC.
+- **NeoForge**, **Fabric** or **Forge**: a server for your own choice of mods, with the newest version of the mod loader for the
+  Minecraft version you choose (for Forge, the recommended one). Check first that the mods you want have a version for it. Then
+  add them on the **Mods** tab.
 - **CurseForge modpack**: enter the pack's CurseForge address (which needs a CurseForge API key), or download its server
   files in your browser and choose the zip. NeoForge packs get their mod loader installed; other packs' start scripts
   install theirs the first time they start.
 
 Choose the memory, and agree to the Minecraft EULA. Downloads are checked against their makers' checksums. The app writes a
-start script (vanilla and Paper), picks ports no other server uses, and turns on RCON with a new password so it can save
-and stop the server properly. Java must be installed first: the app checks the version is new enough.
+start script (except for modpacks), picks ports no other server uses, and turns on RCON with a new password so it can save
+and stop the server properly. They need Java, which
+[the app can install](#installing-and-updating-java). It checks that the version is new enough first.
 
 Stop and restart servers from the app. It has the server save and close first, where NSSM on its own ends it after 1.5 seconds.
 That works best with RCON on (Settings tab, with a password). Without it the app types into the server's window. Don't
 forward the RCON port on your router.
+
+### Installing and updating Java
+
+![Settings, Java: the installed versions, one with an update](docs/java.png)
+
+Minecraft servers run on Java, and new Minecraft versions sometimes need a newer one. **Settings → Java** shows which one your
+servers run on and whether that's new enough. **Install Java** gets the version the newest Minecraft needs: Eclipse Temurin, from
+Adoptium. Its checksum and signature are checked, and Windows asks for permission, because it's installed for the whole PC.
+
+**Update…** puts the newest build of the same version in the same folder, so start scripts and services keep working, even if the
+folder's name has the old version in it. The servers that run on it are stopped just for that, then started again. It isn't done
+while another program is using that Java. If you have several versions, servers run on the one that's first on the PC's PATH.
+Updating doesn't change which, and **Use for servers** does.
+
+Services may only see a newly installed Java after Windows restarts. Java from other makers is shown, but not updated.
+Servers for old Minecraft versions, with mods especially, may not work on a newer Java than they were made for.
 
 ### Updating vanilla Minecraft
 
@@ -135,6 +174,16 @@ again. The old jar stays, so **Go back to the previous jar** undoes the last upd
 Moving to a newer Minecraft version is a separate choice on the tab, because it upgrades the world and plugins may need new
 versions too. The tab says when PaperMC has stopped supporting your version. The app checks that the start script's Java is
 new enough first.
+
+### Updating NeoForge, Fabric or Forge
+
+![The NeoForge tab of a Minecraft server, with a newer version](docs/loader.png)
+
+A server with one of these mod loaders and no modpack has a tab named after it. It offers newer versions of the loader for the same
+Minecraft version, because mods are made for one. The loader's own installer is downloaded from its makers, checked against their
+checksum, and run in a folder of its own while the server runs. Then the server stops, its world is backed up, the start script is
+pointed at the new version, and it starts again. The old version stays, so **Go back to the previous version** undoes it. Loaders
+aren't updated on the schedule. A modpack's loader is updated with the pack instead.
 
 ### Plugins and mods from Modrinth
 
@@ -266,6 +315,15 @@ It's recorded every minute by the background task that also runs the Uptime Kuma
 of those is on, it's recorded already. Otherwise click **Start recording** on the tab. Graphs go back 8 days. They're kept
 in `history.db`, next to your server list.
 
+### Who played
+
+![The players of a Valheim server, when they were last seen and how long they played](docs/players.png)
+
+Tick **Record who plays** to also keep who played on that server, when and for how long. It's off until you turn it on for a
+server, because it's about your friends: tell them. Then choose **Players** or **Visits** next to it. It works for games that tell
+the app names, and not just how many are playing. Names are kept on this PC for 90 days. When you turn it off, you're asked
+whether to delete them.
+
 ## Automation
 
 ![The Automation tab of a Valheim server](docs/automation.png)
@@ -281,14 +339,24 @@ On a server's **Automation** tab, choose what the app does by itself:
   certain. Uptime Kuma shows a stopped server as down.
 - **Friends can start it**, from the web portal or Discord.
 
-This needs the server to run as a **Windows service**. It's done by a scheduled task of its own with administrator rights, so it works
+These need the server to run as a **Windows service**. It's done by a scheduled task of its own with administrator rights, so it works
 while the app is closed and when nobody is signed in. A server is restarted this way at most once an hour. If it needs it again
 sooner, it's left alone and you get an alert.
+
+### Messages and commands at set times
+
+![Messages and commands that a Minecraft server is sent at set times](docs/timed.png)
+
+Under **Messages and commands** on the same tab, add a message to the players or a command, and choose the times and days, or have it
+sent every so often. **Send it now** tries it. They're sent while the server runs, also while the app is closed, and the server
+doesn't have to be a service. It works for games that take commands over RCON, telnet or their own API, such as Minecraft,
+Palworld and 7 Days to Die, if that's on. If one doesn't get through, the history on **Game updates** says so.
 
 ### Letting friends start servers
 
 **From the web portal:** on **Settings → Web portal**, tick **Friends can sign in** and choose a password for them. With it they
-only see the servers you allow, whether those are up and how many are playing, and a **Start** button. The portal is only for your
+only see the servers you allow, whether those are up and how many are playing, and a **Start** button. It doesn't work while the PC
+has [too little free memory](#enough-memory-to-start-a-server). The portal is only for your
 own network or a VPN, so friends elsewhere need one of those, or a reverse proxy with HTTPS.
 
 **From Discord:** **Settings → Discord** connects a bot that you make yourself, and explains how. Friends then write

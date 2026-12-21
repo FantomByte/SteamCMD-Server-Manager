@@ -4,7 +4,7 @@ import os
 
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 
-from . import configs, curseforge, deploy, minecraft_new, other, services, settings, steamcmd
+from . import configs, curseforge, deploy, loaders, minecraft_new, other, services, settings, steamcmd
 from .servers import ServerError
 
 OTHER, MINECRAFT = "other", "minecraft"
@@ -192,7 +192,14 @@ class AddPage(W.QWidget):
     def __init__(self, window):
         super().__init__(objectName="page")
         self.win, self.found, self.ok, self.stopped = window, [], False, False
-        layout = W.QVBoxLayout(self)
+        outer = W.QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        area = W.QScrollArea(widgetResizable=True, frameShape=W.QFrame.NoFrame)  # a Minecraft server has many rows
+        area.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        page = W.QWidget()
+        area.setWidget(page)
+        outer.addWidget(area)
+        layout = W.QVBoxLayout(page)
         layout.setContentsMargins(26, 22, 26, 18)
         layout.addWidget(W.QLabel("Add a server", objectName="title"))
         names = sorted(g["name"] for g in window.games.values())
@@ -279,6 +286,7 @@ class AddPage(W.QWidget):
         self.progress = W.QLabel("", objectName="muted")
         buttons.insertWidget(2, self.progress)
         self.out = W.QPlainTextEdit(readOnly=True, objectName="mono", placeholderText="Progress appears here.")
+        self.out.setMinimumHeight(90)
         layout.addWidget(self.out, 1)
         self.game.currentIndexChanged.connect(self.game_changed)
         self.name.textChanged.connect(self.preview)
@@ -340,7 +348,7 @@ class AddPage(W.QWidget):
 
     def kind_changed(self):
         kind = self.kind.currentData()
-        self.memory.setValue(8 if kind == "curseforge" else 4)
+        self.memory.setValue(8 if kind == "curseforge" else 6 if kind in loaders.NAMES else 4)
         self.show_minecraft_rows()
         self.fill_versions()
         self.preview()
@@ -360,11 +368,14 @@ class AddPage(W.QWidget):
         for v in versions:
             self.mc_version.addItem(v, v)
         self.mc_version.setCurrentIndex(max(0, self.mc_version.findData(best)))
-        self.mc_note.setText("Newest release chosen." if kind == "vanilla" else
-                             "The newest with a stable Paper build is chosen.")
+        self.mc_note.setText({"vanilla": "Newest release chosen.", "paper": "The newest with a stable Paper build is chosen."}.get(
+            kind, "Check that the mods you want have a version for it."))
         self.refresh()
 
     def load_versions(self, kind):
+        if self.win.job:  # one thing at a time: asked again when it's done, if it's still wanted
+            QtCore.QTimer.singleShot(300, lambda: self.kind.currentData() == kind and self.fill_versions())
+            return
         found, problem = {}, []
         self.mc_loaded.add(kind)
 
@@ -373,8 +384,10 @@ class AddPage(W.QWidget):
                 if kind == "vanilla":
                     versions = [v for v, _ in minecraft_new.vanilla_versions()]
                     found["v"] = (versions, versions[0] if versions else "")
-                else:
+                elif kind == "paper":
                     found["v"] = minecraft_new.paper_versions()
+                else:
+                    found["v"] = loaders.versions(kind)
             except ServerError as e:
                 problem.append(str(e))
 
@@ -382,10 +395,12 @@ class AddPage(W.QWidget):
             if "v" in found:
                 self.mc_versions[kind] = found["v"]
             else:
-                self.mc_loaded.discard(kind)  # tried again next time
-                self.mc_note.setText(problem[0] if problem else "")
+                self.mc_loaded.discard(kind)  # tried again when it's chosen again
             if self.kind.currentData() == kind:
-                self.fill_versions()
+                if "v" in found:
+                    self.fill_versions()
+                else:
+                    self.mc_note.setText(problem[0] if problem else "")
         self.win.run_job("Getting Minecraft versions", work, done=done)
 
     def browse_pack(self):
@@ -405,9 +420,20 @@ class AddPage(W.QWidget):
         self.progress.setText("Starting…")
         self.stopped = False
         servers = list(self.win.servers)
-        self.win.run_job(f"Creating {entry['name']}", lambda report: result.append(minecraft_new.create(
-            kind, entry, choice, memory, servers, report, agreed)), self.show_line,
-            done=lambda: self.created(result[0]), background=True)
+
+        def work(report):
+            try:
+                result.append(minecraft_new.create(kind, entry, choice, memory, servers, report, agreed))
+            except minecraft_new.JavaNeeded as e:
+                result.append(e)
+
+        def done():
+            if not isinstance(result[0], Exception):
+                return self.created(result[0])
+            self.show_line(str(result[0]))
+            if self.win.ask("A newer Java is needed" if minecraft_new.java_major() else "Java is needed", str(result[0]), "Open Settings"):
+                self.win.show_page(self.win.java_page)
+        self.win.run_job(f"Creating {entry['name']}", work, self.show_line, done=done, background=True)
 
     def created(self, entry):
         if entry["id"] in self.win.pages:

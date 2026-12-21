@@ -219,6 +219,11 @@ def target_folder(chosen):
 
 def _check_signature(path):
     """Only run what Valve signed."""
+    check_signature(path, r"Valve\b", "The download isn't signed by Valve, so it wasn't run.")
+
+
+def check_signature(path, signer_re, problem):
+    """Raises SteamCmdError with the problem unless Windows trusts the file's signature and it's by that organization."""
     env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}  # PowerShell 7's breaks version 5
     env["CHECK_FILE"] = path
     script = ("$s = Get-AuthenticodeSignature -LiteralPath $env:CHECK_FILE; "
@@ -228,8 +233,8 @@ def _check_signature(path):
                          stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
                          creationflags=subprocess.CREATE_NO_WINDOW).stdout.strip()
     status, _, signer = out.partition("|")
-    if status != "Valid" or not re.search(r'(^|, )O="?Valve\b', signer):
-        raise SteamCmdError("The download isn't signed by Valve, so it wasn't run.")
+    if status != "Valid" or not re.search(r'(^|, )O="?' + signer_re, signer):
+        raise SteamCmdError(problem)
 
 
 def install(folder, report):

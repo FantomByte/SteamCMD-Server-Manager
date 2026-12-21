@@ -265,7 +265,7 @@ def _install_loader(server, folder, report):
             f.write(data)
     java = shutil.which("java")
     if not java:
-        raise PackError("Java isn't installed, or Windows can't find it.")
+        raise PackError("Java isn't installed, or Windows can't find it. Install it under Settings, Java.")
     report(f"Installing NeoForge {version}. This takes a minute or two…")
     try:
         r = subprocess.run([java, "-jar", jar, "--installServer", folder], cwd=folder, stdin=subprocess.DEVNULL,

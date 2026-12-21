@@ -1,7 +1,8 @@
-"""The Automation tab of a server: when to restart or stop it by itself, and whether friends can start it."""
+"""The Automation tab of a server: when to restart or stop it by itself, whether friends can start it, and what to send it."""
 from PyQt5 import QtWidgets as W
 
-from . import answers, care
+from . import answers, care, memory, timed
+from .timed_dialog import TimedDialog
 
 NO_WAY = "The app has no way to ask this game whether it still answers."
 
@@ -21,9 +22,9 @@ class CareTab(W.QWidget):
         outer.addWidget(area)
         col = W.QVBoxLayout(page)
         col.setContentsMargins(0, 0, 0, 0)
-        self.service_note = W.QLabel("This only works while the server runs as a Windows service, because it's done by a "
-                                     "background task that can't reach windows on the desktop. Create a service on the "
-                                     "Service tab first.", objectName="warning", wordWrap=True)
+        self.service_note = W.QLabel("Restarting, stopping and starting it only works while it runs as a Windows service, "
+                                     "because it's done by a background task that can't reach windows on the desktop. "
+                                     "Create a service on the Service tab first.", objectName="warning", wordWrap=True)
         col.addWidget(self.service_note)
 
         box = W.QGroupBox("Restart it")
@@ -81,7 +82,10 @@ class CareTab(W.QWidget):
         inner.addWidget(W.QLabel("In the web portal with the friends' password, or by asking in Discord. Set those up in "
                                  "Settings, under Web portal and Discord. Friends can't stop or change anything.",
                                  objectName="muted", wordWrap=True))
+        self.needs = W.QLabel(objectName="muted", wordWrap=True)
+        inner.addWidget(self.needs)
         col.addWidget(box)
+        col.addWidget(self._timed())
         row = W.QHBoxLayout()
         self.save_b = W.QPushButton("Save", objectName="primary", clicked=self.save)
         row.addWidget(self.save_b)
@@ -93,8 +97,69 @@ class CareTab(W.QWidget):
                        self.minutes.valueChanged, self.friends.toggled):
             signal.connect(lambda _: self.buttons())
 
+    def _timed(self):
+        """What to send at set times."""
+        self.entries, self.can_send = [], timed.kinds(self.server)
+        box = W.QGroupBox("Messages and commands")
+        inner = W.QVBoxLayout(box)
+        self.list = W.QListWidget(maximumHeight=110)
+        self.list.setVerticalScrollMode(W.QListWidget.ScrollPerPixel)
+        self.list.currentRowChanged.connect(lambda _: self.buttons())
+        self.list.itemDoubleClicked.connect(lambda _: self.change_timed())
+        inner.addWidget(self.list)
+        row = W.QHBoxLayout()
+        self.add_b = W.QPushButton("Add…", clicked=self.add_timed)
+        self.change_b = W.QPushButton("Change…", clicked=self.change_timed)
+        self.drop_b = W.QPushButton("Remove", clicked=self.drop_timed)
+        for b in (self.add_b, self.change_b, self.drop_b):
+            row.addWidget(b)
+            b.setVisible(bool(self.can_send))
+        row.addStretch(1)
+        inner.addLayout(row)
+        inner.addWidget(W.QLabel(
+            "Sent at set times while the server runs, also while this app is closed. This needs the server's RCON, telnet or API to "
+            "be on. Ones that don't get through are listed in the history on Game updates." if self.can_send else
+            "This game can't be sent anything by a background task.", objectName="muted", wordWrap=True))
+        return box
+
+    def show_timed(self, row=-1):
+        self.list.clear()
+        for e in self.entries:
+            self.list.addItem(f"{timed.when(e)}:  {e['text']}" + ("" if e["on"] else "  (off)"))
+        self.list.setVisible(bool(self.entries))
+        self.list.setCurrentRow(min(row, len(self.entries) - 1))
+        self.buttons()
+
+    def edit_timed(self, entry=None):
+        dialog = TimedDialog(self, self.win, self.server, entry)
+        return dialog.entry if dialog.exec_() == W.QDialog.Accepted else None
+
+    def add_timed(self):
+        entry = self.edit_timed()
+        if entry:
+            self.entries.append(entry)
+            self.show_timed(len(self.entries) - 1)
+
+    def change_timed(self):
+        row = self.list.currentRow()
+        entry = self.edit_timed(self.entries[row]) if row >= 0 else None
+        if entry:
+            self.entries[row] = entry
+            self.show_timed(row)
+
+    def drop_timed(self):
+        row = self.list.currentRow()
+        if row >= 0:
+            del self.entries[row]
+            self.show_timed(row)
+
     def fill(self):
         r = care.rules(self.server.id)
+        self.entries = [dict(e) for e in r["timed"]]
+        self.show_timed()
+        need = memory.needs(self.server)
+        self.needs.setText("They can't start it while the PC has too little free memory." +
+                           (f" It usually uses up to {need / memory.GB:.1f} GB." if need else ""))
         self.memory.setChecked(bool(r["memory_gb"]))
         if r["memory_gb"]:
             self.gb.setValue(r["memory_gb"])
@@ -107,7 +172,8 @@ class CareTab(W.QWidget):
 
     def plan(self):
         return {"memory_gb": self.gb.value() if self.memory.isChecked() else 0, "hang": self.hang.isChecked(),
-                "idle_minutes": self.minutes.value() if self.idle.isChecked() else 0, "friends": self.friends.isChecked()}
+                "idle_minutes": self.minutes.value() if self.idle.isChecked() else 0, "friends": self.friends.isChecked(),
+                "timed": self.entries}
 
     def refresh(self, snap):
         self.snap = snap
@@ -123,6 +189,8 @@ class CareTab(W.QWidget):
         self.idle.setEnabled(self.counts)
         self.ask_b.setVisible(bool(self.asks))
         self.ask_b.setEnabled(free and bool(self.snap and self.snap["running"]))
+        self.change_b.setEnabled(self.list.currentRow() >= 0)
+        self.drop_b.setEnabled(self.list.currentRow() >= 0)
         now, saved = self.plan(), care.rules(self.server.id)
         turning_off = not care.acts(now) and not now["friends"]
         self.save_b.setEnabled(free and now != saved and (service or turning_off))

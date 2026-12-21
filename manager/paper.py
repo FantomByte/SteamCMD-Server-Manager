@@ -291,7 +291,7 @@ def update(server, build, report):
     java = java_version(server)
     if info["java"] and java and java < info["java"]:
         raise PaperError(f"Paper {build.version} needs Java {info['java']} or newer, but the start script runs Java "
-                         f"{java}. Install a newer Java first.")
+                         f"{java}. Install a newer one first, under Settings, Java.")
     new = download(build, server.dir, report)
 
     def work():

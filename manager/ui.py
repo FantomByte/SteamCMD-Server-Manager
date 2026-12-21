@@ -20,11 +20,13 @@ from .backups_tab import BackupsTab
 from .care_tab import CareTab
 from .discord_page import DiscordPage
 from .history_tab import HistoryTab
+from .loader_tab import LoaderTab
 from .modrinth_tab import ModrinthTab
 from .api_page import ApiPage
 from .config_form import ConfigForm
 from .servers import BASE, ServerError, game_for, load_games, load_servers, make_server
 from .steamcmd_page import SteamCmdPage
+from .java_page import JavaPage
 from .modpack_tab import ModpackTab
 from .paper_tab import PaperTab
 from .vanilla_tab import VanillaTab
@@ -33,7 +35,7 @@ from .schedule_page import SchedulePage
 from .clone_dialog import CopyDialog
 from .flow import FlowLayout
 from .server_tabs import BuildBox, CommandBox, PlayersTab, ReachDialog, wants_players_tab
-from . import builds, modrinth, remote
+from . import builds, history, loaders, memory, modrinth, remote
 from .portal_page import PortalPage
 from .settings_page import SettingsPage
 from . import startup
@@ -463,7 +465,7 @@ class ServerPage(W.QWidget):
         self.mods_page = ModsPage(window, server, self) if server.d.get("mods") else None
         if self.mods_page:
             self.tabs.addTab(self.mods_page, "Mods")
-        self.modpack_tab = (ModpackTab(window, server, self) if server.d.get("engine") == "minecraft" and
+        self.modpack_tab = (ModpackTab(window, server, self) if server.d.get("engine") == "minecraft" and not server.d.get("loader") and
                             os.path.isdir(os.path.join(server.dir, "mods")) else None)
         if self.modpack_tab:
             self.tabs.addTab(self.modpack_tab, "Modpack")
@@ -475,6 +477,10 @@ class ServerPage(W.QWidget):
                             server.d.get("engine") == "minecraft" and vanilla.is_vanilla(server) else None)
         if self.vanilla_tab:
             self.tabs.addTab(self.vanilla_tab, "Minecraft")
+        have = loaders.installed(server)
+        self.loader_tab = LoaderTab(window, server, self, have) if have else None
+        if have:
+            self.tabs.addTab(self.loader_tab, loaders.NAMES[have["loader"]])
         kind = modrinth.kind(server)
         self.modrinth_tab = ModrinthTab(window, server, self, kind) if kind else None
         if kind:
@@ -875,6 +881,10 @@ class ServerPage(W.QWidget):
         if enable and not self.win.ask("Start a disabled service?", services.enable_question(service, enable),
                                        "Set to Manual and start"):
             return
+        short = memory.shortage(self.server, self.win.servers, self.win.last["servers"])
+        if short and not self.win.ask(f"Start {self.server.name} with little memory free?", memory.explain(self.server, short) +
+                                      " Stop another server first, or start it anyway.", "Start anyway"):
+            return
         self.win.run_job(f"Starting {self.server.name}", lambda _: self.server.start())
 
     def stop(self):
@@ -944,8 +954,9 @@ class ServerPage(W.QWidget):
             self.vanilla_tab.refresh()
         self.backups_tab.buttons()
         self.care_tab.refresh(snap)
-        if self.modrinth_tab:
-            self.modrinth_tab.buttons()
+        for tab in (self.modrinth_tab, self.loader_tab):
+            if tab:
+                tab.buttons()
         if self.command_box:
             self.command_box.buttons()
         if self.players_tab:
@@ -1035,9 +1046,9 @@ class Window(W.QMainWindow):
         self.status_page = StatusPage(self)
         self.portal_page = PortalPage(self)
         self.discord_page = DiscordPage(self)
-        self.steamcmd_page = SteamCmdPage(self)
+        self.steamcmd_page, self.java_page = SteamCmdPage(self), JavaPage(self)
         self.add_page = AddPage(self)
-        self.settings_page = SettingsPage(self, [("SteamCMD", self.steamcmd_page), ("Alerts", self.alerts_page),
+        self.settings_page = SettingsPage(self, [("SteamCMD", self.steamcmd_page), ("Java", self.java_page), ("Alerts", self.alerts_page),
                                                  ("Uptime Kuma", self.status_page), ("Web portal", self.portal_page),
                                                  ("Discord", self.discord_page)])
         for page, name in ((self.services_page, "All services"), (self.updates_page, "Game updates"),
@@ -1276,6 +1287,7 @@ class Window(W.QMainWindow):
                 settings.remove_server(server.id)
             except (OSError, settings.SettingsError) as e:
                 return W.QMessageBox.warning(self, "Not removed", str(e))
+            history.forget(server.id)
             order = sidebar.order(self.tree.layout())
             at = order.index(server.id)
             self._take_out(server.id)
@@ -1343,6 +1355,7 @@ class Window(W.QMainWindow):
         self.portal_page.buttons()
         self.discord_page.buttons()
         self.steamcmd_page.refresh()
+        self.java_page.refresh()
         self.add_page.refresh()
         self.fill_tray()
 

@@ -86,7 +86,7 @@ class MinecraftServer(Server):
         d["configs"] = [{k: _fill(v, name) for k, v in c.items()} for c in d["configs"] if name or c["id"] != "memory"]
         super().__init__(d)
         self.properties = os.path.join(self.dir, "server.properties")
-        self._answer, self._asked = None, 0
+        self._answer, self._asked, self._answered = None, 0, None
 
     @property
     def exe(self):
@@ -165,6 +165,8 @@ class MinecraftServer(Server):
         if not snap["running"]:
             self._answer = None
             return snap
+        if snap["started"] != self._answered:  # started again since, so what the last run said doesn't count
+            self._answer, self._asked, self._answered = None, 0, snap["started"]
         if time.time() - self._asked > 8:
             try:
                 self._answer = ping(int(self._setting({"config": "settings", "field": "server-port"}) or 25565))

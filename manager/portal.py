@@ -26,7 +26,7 @@ import threading
 import time
 from xml.sax.saxutils import escape
 
-from . import alerts, auto_update, backups, care, history, paths, remote, services, settings, status, steamcmd
+from . import alerts, auto_update, backups, care, history, memory, paths, remote, services, settings, status, steamcmd
 from .servers import load_games, load_servers
 
 DEFAULT = {"on": False, "port": 8770, "network": True, "from": "", "password": None, "friends": None}
@@ -43,6 +43,10 @@ TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".p
 
 class PortalError(Exception):
     pass
+
+
+class LowMemory(PortalError):
+    """Starting it could make the PC run out of memory. The owner may do it anyway."""
 
 
 def plan():
@@ -169,7 +173,7 @@ class State:
 
     def __init__(self):
         self.lock, self.servers, self.snaps, self.at, self.seen, self.entries = threading.Lock(), [], {}, 0, None, None
-        self.latest, self.jobs = {}, Jobs()
+        self.latest, self.jobs, self.promised, self.starting = {}, Jobs(), {}, threading.Lock()
 
     def _reload(self):
         changed = os.stat(settings.PATH).st_mtime_ns
@@ -201,6 +205,14 @@ class State:
         with self.lock:
             found = next((s for s in self.servers if s.id == server_id), None)
             return found, self.snaps.get(server_id)
+
+    def claim_memory(self, server):
+        """What's missing to start it, or None. If it fits, it's counted from now on, also before its program runs."""
+        with self.starting:
+            short = memory.shortage(server, list(self.servers), self.snaps, self.promised)
+            if not short:
+                self.promised[server.id] = time.time()
+            return short
 
     def describe(self, s, snap):
         service = snap.get("service")
@@ -271,6 +283,10 @@ def act(state, server_id, action, body):
             raise PortalError(f"{s.name} is already running.")
         if action in ("stop", "restart") and not snap["running"] and snap["service"]["status"] == "stopped":
             raise PortalError(f"{s.name} isn't running.")
+        if action == "start" and body.get("anyway") is not True:
+            short = state.claim_memory(s)
+            if short:
+                raise LowMemory(memory.explain(s, short))
 
         def work(report):
             if action in ("stop", "restart"):
@@ -278,7 +294,11 @@ def act(state, server_id, action, body):
                 s.stop()
             if action in ("start", "restart"):
                 report(f"Starting {s.name}…")
-                s.start()
+                try:
+                    s.start()
+                except Exception:
+                    state.promised.pop(s.id, None)  # it takes no memory after all
+                    raise
             report("Done.")
         state.jobs.start(s.id, action.capitalize(), work)
         return f"{action.capitalize()}ing {s.name}."
@@ -344,7 +364,11 @@ def friend_start(state, server_id, where):
         raise PortalError("There's no such server.")
     if not snap.get("service"):
         raise PortalError(f"{s.name} can't be started from here.")
-    message = act(state, server_id, "start", {})
+    try:
+        message = act(state, server_id, "start", {})
+    except LowMemory as e:
+        auto_update.record(f"{s.name}: a friend couldn't start it from {where}. {e}")
+        raise PortalError(f"The PC doesn't have enough free memory for {s.name} right now. Another server has to stop first.")
     history.note(server_id, "asked", where)
     auto_update.record(f"{s.name}: started by a friend, from {where}.")
     threading.Thread(target=alerts.send, daemon=True, args=("idle", f"{s.name} is starting", f"A friend started {s.name} from "
@@ -498,7 +522,7 @@ def make_web_server(state, sessions, p):
                     return self.send(200, {"ok": True, "message": friend_start(state, m.group(1), "the web portal")})
                 return self.send(200, {"ok": True, "message": act(state, m.group(1), m.group(2), body)})
             except PortalError as e:
-                return self.send(409, {"error": str(e)})
+                return self.send(409, {"error": str(e), "can_insist": isinstance(e, LowMemory)})
             except Exception as e:
                 return self.send(500, {"error": f"That didn't work: {e}"})
 

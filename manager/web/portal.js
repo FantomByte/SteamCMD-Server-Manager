@@ -19,7 +19,7 @@ async function call(method, path, body) {
   }
   const data = await response.json().catch(() => ({}));
   if (response.status === 401 && path !== "/api/login") { showLogin(); throw new Error("Sign in first."); }
-  if (!response.ok) throw new Error(data.error || `Error ${response.status}`);
+  if (!response.ok) throw Object.assign(new Error(data.error || `Error ${response.status}`), { canInsist: data.can_insist === true });
   return data;
 }
 
@@ -201,12 +201,22 @@ const QUESTIONS = {
   update: name => `Update ${name}? Its worlds are backed up first, and anyone playing is disconnected.`,
 };
 
+async function send(id, action) {
+  const path = `/api/servers/${encodeURIComponent(id)}/${action}`;
+  try {
+    await call("POST", path, {});
+  } catch (e) {
+    if (!e.canInsist) throw e;
+    if (confirm(`${e.message}\n\nStart it anyway?`)) await call("POST", path, { anyway: true });
+  }
+}
+
 async function act(id, action, button) {
   const s = cards.get(id).server;
   if (QUESTIONS[action] && !confirm(QUESTIONS[action](s.name))) return;
   button.disabled = true;
   try {
-    await call("POST", `/api/servers/${encodeURIComponent(id)}/${action}`, {});
+    await send(id, action);
   } catch (e) {
     alert(e.message);
   }

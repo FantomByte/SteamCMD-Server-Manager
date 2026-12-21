@@ -100,7 +100,7 @@ class Create(Base):
         with self.assertRaisesRegex(mn.CreateError, "checksum"):
             self.vanilla(data=b"tampered")
         self.assertFalse(os.path.exists(self.folder))
-        with self.assertRaisesRegex(mn.CreateError, "needs Java 27 or newer, and this PC has Java 25"):
+        with self.assertRaisesRegex(mn.CreateError, "needs Java 27 or newer, and servers on this PC run on Java 25"):
             self.vanilla(java=27)
         self.assertFalse(os.path.exists(self.folder))
         with mock.patch.object(mn, "java_major", return_value=None), self.assertRaisesRegex(mn.CreateError, "isn't installed"):

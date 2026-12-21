@@ -2,8 +2,9 @@
 and the web portal), each in a list on its left."""
 from PyQt5 import QtCore, QtWidgets as W
 
-from . import curseforge, services, settings, startup
+from . import curseforge, memory, services, settings, startup, transfer, updates
 from .modpack_tab import KEY_PAGE
+from .transfer_dialog import ImportDialog
 
 
 class SettingsPage(W.QWidget):
@@ -76,6 +77,23 @@ class GeneralPage(W.QWidget):
                                  "running at all.", objectName="muted", wordWrap=True))
         col.addWidget(box)
 
+        box = W.QGroupBox("Memory")
+        inner = W.QVBoxLayout(box)
+        row = W.QHBoxLayout()
+        self.check_memory = W.QCheckBox("Check for enough free memory before starting a server, and keep")
+        self.spare = W.QDoubleSpinBox(minimum=0, maximum=64, decimals=1, singleStep=.5, suffix=" GB")
+        row.addWidget(self.check_memory)
+        row.addWidget(self.spare)
+        row.addWidget(W.QLabel("for Windows"))
+        row.addStretch(1)
+        inner.addLayout(row)
+        inner.addWidget(W.QLabel("If there isn't, you're asked first, and friends can't start it. It goes by the most a server used in "
+                                 "the last 8 days, if its History is recorded. Restarts and updates aren't held up.",
+                                 objectName="muted", wordWrap=True))
+        self.check_memory.toggled.connect(lambda _: self.keep_memory())
+        self.spare.editingFinished.connect(self.keep_memory)
+        col.addWidget(box)
+
         box = W.QGroupBox("CurseForge")
         inner = W.QHBoxLayout(box)
         self.key_state = W.QLabel("", wordWrap=True)
@@ -84,6 +102,18 @@ class GeneralPage(W.QWidget):
         inner.addWidget(self.key_state, 1)
         inner.addWidget(self.key_b)
         inner.addWidget(self.remove_b)
+        col.addWidget(box)
+
+        box = W.QGroupBox("Another PC, or a new Windows")
+        inner = W.QVBoxLayout(box)
+        inner.addWidget(W.QLabel("Keeps the server list, schedules, automation and other settings of this app in one file. Passwords, "
+                                 "tokens and keys aren't in it, and neither are the servers' files, worlds and backups.",
+                                 objectName="muted", wordWrap=True))
+        row = W.QHBoxLayout()
+        row.addWidget(W.QPushButton("Export settings…", clicked=self.export))
+        row.addWidget(W.QPushButton("Import settings…", clicked=self.bring_in))
+        row.addStretch(1)
+        inner.addLayout(row)
         col.addWidget(box)
         col.addStretch(1)
         self.fill()
@@ -102,6 +132,13 @@ class GeneralPage(W.QWidget):
             w.setChecked(on)
             w.blockSignals(False)
         self.close_to.setEnabled(self.tray.isChecked())
+        m = memory.plan()
+        for w, put, value in ((self.check_memory, self.check_memory.setChecked, m["on"]),
+                              (self.spare, self.spare.setValue, m["spare_gb"])):
+            w.blockSignals(True)
+            put(value)
+            w.blockSignals(False)
+        self.spare.setEnabled(m["on"])
         has = bool(curseforge.key())
         self.key_state.setText("A key is saved. Modpacks are found and updated with it." if has else
                                f"No key. It's needed to find and update modpacks on CurseForge. Get one at {KEY_PAGE}.")
@@ -144,6 +181,43 @@ class GeneralPage(W.QWidget):
             settings.put("tray", True)
         self.fill()
         self.win.apply_tray()
+
+    def keep_memory(self):
+        new = {"on": self.check_memory.isChecked(), "spare_gb": self.spare.value()}
+        self.spare.setEnabled(new["on"])
+        if new != memory.plan():
+            try:
+                settings.put("memory_check", new)
+            except (OSError, settings.SettingsError) as e:
+                W.QMessageBox.warning(self, "Not saved", str(e))
+
+    def export(self):
+        path, _ = W.QFileDialog.getSaveFileName(self, "Export settings", "Server Manager settings.json", "Settings (*.json)")
+        if path:
+            self.win.run_job("Exporting settings", lambda _: transfer.export(path))
+
+    def bring_in(self):
+        if self.win.job or self.win.download:
+            return W.QMessageBox.information(self, "Not now", "Wait for the current step to finish first.")
+        path, _ = W.QFileDialog.getOpenFileName(self, "Import settings", "", "Settings (*.json)")
+        if not path:
+            return
+        try:
+            data = transfer.read(path)
+        except transfer.TransferError as e:
+            return W.QMessageBox.warning(self, "Can't import this", str(e))
+        dialog, todo = ImportDialog(self, data, len(self.win.servers)), []
+        if not dialog.exec_():
+            return
+
+        def done():
+            text = "The app restarts now to use the settings."
+            if todo:
+                text = "Still to do on this PC:\n\n" + "\n".join("• " + t for t in todo) + "\n\n" + text
+            W.QMessageBox.information(self, "Imported", text)
+            updates.restart()
+            self.win.quit_app()
+        self.win.run_job("Importing settings", lambda report: todo.extend(transfer.bring_in(data, dialog.entries, report)), done=done)
 
     def enter_key(self):
         text, ok = W.QInputDialog.getText(

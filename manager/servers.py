@@ -639,6 +639,8 @@ def make_server(game, entry):
         d["data_dir"] = entry["data_dir"]
     if entry.get("backup_folders"):
         d["backup_folders"] = entry["backup_folders"]
+    if entry.get("loader"):  # made with a mod loader by this app, so its mods aren't a modpack's
+        d["loader"] = entry["loader"]
     if entry.get("modpack"):
         d["modpack"] = entry["modpack"]
     if isinstance(entry.get("arguments"), list):  # a copy of a server that has no start script, on other ports

@@ -31,11 +31,11 @@ def can_check(server):
 
 def is_pack(server):
     """A Minecraft server with a modpack, which is updated from CurseForge instead of Steam."""
-    return server.d.get("engine") == "minecraft" and os.path.isdir(os.path.join(server.dir, "mods"))
+    return server.d.get("engine") == "minecraft" and not server.d.get("loader") and os.path.isdir(os.path.join(server.dir, "mods"))
 
 
 def can_schedule(server):
-    return can_check(server) or is_pack(server) or paper.is_paper(server) or vanilla.is_vanilla(server)
+    return can_check(server) or is_pack(server) or paper.is_paper(server) or vanilla.is_vanilla(server) or bool(server.d.get("loader"))
 
 
 def paper_label(have):

@@ -172,6 +172,15 @@ class Graphs(W.QWidget):
         self.update()
 
 
+def moment(at):
+    return datetime.datetime.fromtimestamp(at).strftime("%a %d %b %H:%M")
+
+
+def lasted(seconds):
+    minutes = round(seconds / 60)
+    return f"{minutes // 60} h {minutes % 60} min" if minutes >= 60 else f"{minutes} min" if minutes else "Under a minute" if seconds else "–"
+
+
 class HistoryTab(W.QWidget):
     def __init__(self, win, server, colors):
         super().__init__()
@@ -193,6 +202,17 @@ class HistoryTab(W.QWidget):
         self.span.currentIndexChanged.connect(lambda _: self.refresh())
         row.addWidget(self.span)
         row.addStretch(1)
+        self.names = history.knows_names(server)
+        self.record = W.QCheckBox("Record who plays")
+        self.record.setToolTip("Keeps names and times on this PC for 90 days. Tell your friends if you turn it on.")
+        self.record.clicked.connect(self.set_names)
+        self.record.setVisible(self.names)
+        row.addWidget(self.record)
+        self.view = W.QComboBox()
+        for label, key in (("What happened", "events"), ("Players", "players"), ("Visits", "visits")):
+            self.view.addItem(label, key)
+        self.view.currentIndexChanged.connect(lambda _: self.refresh())
+        row.addWidget(self.view)
         col.addLayout(row)
         self.graphs = Graphs(colors)
         col.addWidget(self.graphs, 3)
@@ -206,8 +226,6 @@ class HistoryTab(W.QWidget):
         self.table.setMinimumHeight(110)
         head = self.table.horizontalHeader()
         head.setDefaultAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter)
-        head.setSectionResizeMode(0, W.QHeaderView.ResizeToContents)
-        head.setSectionResizeMode(1, W.QHeaderView.Stretch)
         col.addWidget(self.table, 1)
         self.timer = QtCore.QTimer(self, interval=60_000)
         self.timer.timeout.connect(self.refresh)
@@ -234,14 +252,62 @@ class HistoryTab(W.QWidget):
         self.off.setVisible(not status.wanted())
         self.on_b.setEnabled(not self.win.job)
         self.graphs.show_data(rows, [e for e in events if e[1] in history.PROBLEMS], span, now)
-        self.table.setRowCount(len(events))
-        for r, (at, kind, detail) in enumerate(events):
-            text = history.KINDS.get(kind, kind) + (f": {detail}" if detail else "")
-            for c, value in enumerate((datetime.datetime.fromtimestamp(at).strftime("%a %d %b %H:%M"),
-                                       ("▲ " if kind in history.PROBLEMS else "") + text)):
+        self.record.setChecked(self.server.id in history.plan()["players"])
+        self.record.setEnabled(not self.win.job)
+        self.fill(events, now)
+
+    def fill(self, events, now):
+        """The table: what happened in the chosen time, or who played."""
+        view = self.view.currentData()
+        try:
+            people, visits = history.players(self.server.id, now), history.visits(self.server.id)
+        except (sqlite3.Error, OSError):
+            people, visits = [], []
+        self.view.setVisible(self.names and (self.record.isChecked() or bool(people)))
+        if not self.view.isVisibleTo(self):
+            view = "events"
+        self.graphs.setVisible(view == "events")
+        self.span.setVisible(view == "events")  # the other two show all there is
+        if view == "events":
+            heads = ["When", "What happened"]
+            rows = [(moment(at), ("▲ " if kind in history.PROBLEMS else "") + history.KINDS.get(kind, kind) +
+                     (f": {detail}" if detail else "")) for at, kind, detail in events]
+        elif view == "players":
+            heads = ["Player", "Last seen", "Last 7 days", "Last 90 days", "Visits"]
+            rows = [(name, "Playing now" if now - gone < 150 else moment(gone), lasted(week), lasted(total), str(n))
+                    for name, gone, week, total, n in people]
+        else:
+            heads = ["Came", "Player", "Stayed"]
+            rows = [(moment(came), name, lasted(gone - came)) for name, came, gone in visits]
+        self.table.setColumnCount(len(heads))
+        self.table.setHorizontalHeaderLabels(heads)
+        head = self.table.horizontalHeader()
+        for c in range(len(heads)):
+            wide = c == (0 if view == "players" else 1)
+            head.setSectionResizeMode(c, W.QHeaderView.Stretch if wide else W.QHeaderView.ResizeToContents)
+        self.table.setRowCount(len(rows))
+        for r, row in enumerate(rows):
+            for c, value in enumerate(row):
                 self.table.setItem(r, c, W.QTableWidgetItem(value))
+
+    def set_names(self, on):
+        """Starts or stops recording who plays on this server."""
+        old, drop = history.plan(), False
+        if not on and history.visits(self.server.id):
+            drop = self.win.ask("Also delete what was recorded?", f"Who played on {self.server.name} and when, over the last 90 days. "
+                                "This can't be undone.", "Delete it", "Keep it")
+        others = [i for i in old["players"] if i != self.server.id]
+        new = {**old, "players": others + ([self.server.id] if on else [])}
+        if on:
+            new["on"] = True
+
+        def work(_):
+            status.changing(lambda: settings.put("history", new), lambda: settings.put("history", old))
+            if drop:
+                history.forget_players(self.server.id)
+        self.win.run_job("Changing what's recorded", work, done=self.refresh, failed=self.refresh)
 
     def turn_on(self):
         old = history.plan()
         self.win.run_job("Turning on history", lambda _: status.changing(
-            lambda: settings.put("history", {"on": True}), lambda: settings.put("history", old)), done=self.refresh)
+            lambda: settings.put("history", {**old, "on": True}), lambda: settings.put("history", old)), done=self.refresh)

@@ -3,7 +3,7 @@ import sys
 import threading
 import time
 
-from . import alerts, answers, auto_update, care, discord_bot, history, portal, restarts, services, status
+from . import alerts, answers, auto_update, care, discord_bot, history, portal, restarts, services, status, timed
 
 EVERY, ASK_EVERY = 10, 60
 WARNING = 5  # minutes players get before a restart over memory
@@ -68,9 +68,11 @@ class Caretaker:
     def __init__(self, state=None, keeper=None):
         self.state, self.keeper = state or portal.State(), keeper or care.Keeper()
         self.busy, self.asking, self.asked = set(), set(), {}
+        self.timed = timed.Runner()
 
     def look(self):
         self.state.look()
+        self.timed.look(list(self.state.servers), self.state.snaps, care.rules)
         for s in list(self.state.servers):
             snap, r = self.state.snaps.get(s.id), care.rules(s.id)
             if not snap or s.id in self.busy or not care.acts(r) or not snap.get("service"):

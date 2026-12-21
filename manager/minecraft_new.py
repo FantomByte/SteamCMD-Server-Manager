@@ -1,4 +1,5 @@
-"""Creating a new Minecraft Java server: vanilla from Mojang, Paper from PaperMC, or a modpack's server files from CurseForge.
+"""Creating a new Minecraft Java server: vanilla from Mojang, Paper from PaperMC, one with a mod loader (loaders.py), or a
+modpack's server files from CurseForge.
 
 Every kind gets the same start: the person has agreed to Minecraft's EULA, server.properties has free ports, the server's
 name as its message, and RCON on with a new password (so the app can have it save and stop properly), and a start script
@@ -18,12 +19,12 @@ import urllib.request
 from . import __version__, clone, curseforge, deploy, modpack, paper
 from .servers import ServerError
 
-KINDS = (("vanilla", "Vanilla"), ("paper", "Paper"), ("curseforge", "CurseForge modpack"))
+KINDS = (("vanilla", "Vanilla"), ("paper", "Paper"), ("neoforge", "NeoForge"), ("fabric", "Fabric"), ("forge", "Forge"),
+         ("curseforge", "CurseForge modpack"))
 MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 MOJANG = ("piston-meta.mojang.com", "piston-data.mojang.com", "launchermeta.mojang.com", "launcher.mojang.com")
 AGENT = f"SteamCMD-Server-Manager/{__version__} (+https://github.com/FantomByte/SteamCMD-Server-Manager)"
 EULA = "https://aka.ms/MinecraftEULA"
-JAVA = "https://adoptium.net/temurin/releases/"
 SCRIPT = "StartServer.bat"
 MAX_JAR = 512 * 2 ** 20
 NO_WINDOW = 0x08000000
@@ -91,14 +92,17 @@ def java_major(java=None):
     return int(m.group(2)) if m.group(1) == "1" else int(m.group(1))
 
 
+class JavaNeeded(CreateError):
+    """The PC has no Java, or it's too old."""
+
+
 def check_java(needed):
     have = java_major()
     if have is None:
-        raise CreateError(f"Java isn't installed, or Windows can't find it. Install Java {needed or 21} or newer, such as "
-                          f"Eclipse Temurin from {JAVA}, then try again.")
+        raise JavaNeeded("Java isn't installed, or Windows can't find it. Install it under Settings, Java, then try again.")
     if needed and have < needed:
-        raise CreateError(f"This Minecraft version needs Java {needed} or newer, and this PC has Java {have}. Install a newer "
-                          f"Java, such as Eclipse Temurin from {JAVA}, then try again.")
+        raise JavaNeeded(f"This Minecraft version needs Java {needed} or newer, and servers on this PC run on Java {have}. Install "
+                         "a newer one under Settings, Java, then try again.")
     return have
 
 
@@ -190,8 +194,8 @@ def _pack_script(folder):
 
 # ---- making it ----
 def create(kind, entry, choice, memory_gb, servers, report, agreed):
-    """Makes a server in entry["install_dir"]. choice is the version for vanilla and Paper, or a CurseForge address,
-    short name or downloaded zip for a modpack. Returns the finished entry."""
+    """Makes a server in entry["install_dir"]. choice is the Minecraft version, or for a modpack its CurseForge
+    address, short name or downloaded zip. Returns the finished entry."""
     if not agreed:
         raise CreateError("A Minecraft server only runs once you agree to Minecraft's EULA.")
     folder = entry["install_dir"]
@@ -204,10 +208,13 @@ def create(kind, entry, choice, memory_gb, servers, report, agreed):
             entry["start_script"] = _jar_server(folder, *_vanilla(choice, report), memory_gb)
         elif kind == "paper":
             entry["start_script"] = _jar_server(folder, *_paper(choice, report), memory_gb)
+        elif kind in ("neoforge", "fabric", "forge"):
+            from . import loaders
+            entry.update(start_script=loaders.create(kind, folder, choice, memory_gb, report), loader=kind)
         elif kind == "curseforge":
             entry.update(_pack(folder, choice, memory_gb, report))
         else:
-            raise CreateError("Choose vanilla, Paper or a CurseForge modpack.")
+            raise CreateError("Choose what kind of server to make.")
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)  # it was empty, so only what this put there goes
         raise

@@ -309,6 +309,9 @@ def perform(ops):
             _firewall(op)
         elif kind == "allow_program":
             _allow_program(op)
+        elif kind in ("java", "java_first"):
+            from . import java
+            java.perform(op)
         elif kind == "unschedule":
             _unschedule(name)
         elif kind == "remove":

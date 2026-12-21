@@ -88,7 +88,7 @@ def update(server, version, url, report):
     java = paper.java_version(server)
     if java and java < d["java"]:
         raise VanillaError(f"Minecraft {version} needs Java {d['java']} or newer, but the start script runs Java {java}. "
-                           f"Install a newer Java, such as Eclipse Temurin from {minecraft_new.JAVA}, first.")
+                           "Install a newer one first, under Settings, Java.")
     name = f"minecraft_server.{version}.jar"
     new = os.path.join(server.dir, name)
     if not (os.path.isfile(new) and _sha1(new) == d["sha1"]):

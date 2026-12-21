@@ -245,6 +245,9 @@ class UpdatesPage(W.QWidget):
                          "Modpack update available" if new != have else "Up to date")
                 rows.append((s.id, s.name, have, new or "", state, True))
                 continue
+            if s.d.get("loader"):
+                rows.append((s.id, s.name, "", "", "Only its mods, if that's on on its Mods tab", True))
+                continue
             have_vanilla = vanilla.installed(s)
             if have_vanilla:
                 have, new = have_vanilla["version"], self.latest.get(s.id)
