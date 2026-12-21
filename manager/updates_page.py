@@ -3,7 +3,7 @@ import threading
 
 from PyQt5 import QtCore, QtWidgets as W
 
-from . import auto_update, curseforge, settings
+from . import auto_update, curseforge, paper, settings
 
 EVERY = 6 * 60 * 60 * 1000  # milliseconds between automatic checks
 
@@ -115,11 +115,15 @@ class UpdatesPage(W.QWidget):
             except Exception as e:
                 result = {}, str(e) or type(e).__name__
             for s in servers:
-                if auto_update.is_pack(s) and curseforge.key():
-                    try:
+                try:
+                    if auto_update.is_pack(s) and curseforge.key():
                         result[0][s.id] = auto_update.latest_pack(s).version
-                    except Exception:
-                        pass  # shown as not known
+                    elif not auto_update.is_pack(s) and paper.is_paper(s):
+                        build = auto_update.latest_paper(s)
+                        if build:
+                            result[0][s.id] = f"{build.version} build {build.build}"
+                except Exception:
+                    pass  # shown as not known
             try:
                 self.checked.emit(*result, ask)
             except RuntimeError:
@@ -234,6 +238,12 @@ class UpdatesPage(W.QWidget):
                 have, new = auto_update.pack_version(s), self.latest.get(s.id)
                 state = ("Modpack: needs a CurseForge API key to check" if not curseforge.key() else "" if not new else
                          "Modpack update available" if new != have else "Up to date")
+                rows.append((s.id, s.name, have, new or "", state, True))
+                continue
+            have_paper = paper.installed(s)
+            if have_paper:
+                have, new = auto_update.paper_label(have_paper), self.latest.get(s.id)
+                state = "" if not new else "Paper update available" if new != have else "Up to date"
                 rows.append((s.id, s.name, have, new or "", state, True))
                 continue
             have, new = s.installed_build(), self.latest.get(s.id)

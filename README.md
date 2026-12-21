@@ -80,11 +80,21 @@ server and its files alone. The list is kept in `settings.json`.
 
 The app manages Java Edition servers you already have: vanilla, Paper, Forge, NeoForge and Fabric. **Find servers on this PC**
 lists folders with a `server.properties` and `eula.txt`, except ones with "backup" in their path. It can't install a new Minecraft
-server, or update vanilla, Paper or Fabric ones.
+server, or update vanilla or Fabric ones. Paper servers can be updated: see below.
 
 Stop and restart servers from the app. It has the server save and close first, where NSSM on its own ends it after 1.5 seconds.
 That works best with RCON on (Settings tab, with a password). Without it the app types into the server's window. Don't
 forward the RCON port on your router.
+
+### Updating Paper
+
+A server whose start script runs a Paper jar has a **Paper** tab. Builds come from PaperMC's download service and are checked
+against its checksums. Updating stops the server, backs up its world, points the start script at the new jar and starts it
+again. The old jar stays, so **Go back to the previous jar** undoes the last update. Only stable builds are offered.
+
+Moving to a newer Minecraft version is a separate choice on the tab, because it upgrades the world and plugins may need new
+versions too. The tab says when PaperMC has stopped supporting your version. The app checks that the start script's Java is
+new enough first.
 
 ### Updating a modpack
 
@@ -121,7 +131,8 @@ listed under **History** and in `update-history.txt`, next to your server list. 
 
 Modded Minecraft servers can be ticked too. On schedule they get their modpack's newest version from CurseForge, the same
 way as **Download and update** on the Modpack tab, with your extra mods put back. That needs a CurseForge API key. Packs
-whose makers only allow downloads in a browser are left for you to update on the Modpack tab.
+whose makers only allow downloads in a browser are left for you to update on the Modpack tab. Paper servers get the newest
+stable build of the Minecraft version they're on, never a newer Minecraft version.
 
 If a server hasn't been updated for a long time, Steam may no longer have the details SteamCMD needs (`state is 0x6`). The
 app then has it compare the files themselves instead. Don't delete a server's folder to get past this, as many games keep

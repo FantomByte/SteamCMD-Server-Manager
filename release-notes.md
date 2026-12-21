@@ -1,6 +1,4 @@
-- **Choose where backups are kept.** On the Backups and restarts page, **Keep backups in** sets the folder for every server's world backups, each server still in a folder of its own. **Usual place** goes back to `world-backups` next to your server list.
-- **Move existing backups.** When you choose another folder, the app offers to move the backups you have. Across drives, each one is copied completely before the original is removed, and any that can't be moved stay where they were. If the new drive doesn't have room, it says so. Backups you leave behind aren't deleted, but aren't listed any more.
-
-Good to know:
-
-- Only world backups move. The copies of settings files and mods the app keeps before changing them stay next to your server list.
+- **Update Paper Minecraft servers.** A server whose start script runs a Paper jar has a **Paper** tab. **Update…** gets the newest stable build of its Minecraft version from PaperMC, checked against PaperMC's checksum. The server is stopped, its world backed up, the start script pointed at the new jar, and the server started again.
+- **Move to a newer Minecraft version.** A separate choice on the Paper tab, since it upgrades the world and plugins may need new versions. The tab says when PaperMC has stopped supporting your version, and the app checks the start script's Java is new enough first.
+- **Go back.** The jar an update replaces is kept, so **Go back to the previous jar** undoes the last update. Jars you put there yourself are never deleted.
+- **Scheduled Paper updates.** Paper servers can be ticked on **Game updates**. On schedule they get new builds of the Minecraft version they're on, never a newer version.

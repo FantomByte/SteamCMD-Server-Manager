@@ -1,5 +1,6 @@
 """Updating game servers: what's out of date, updating several in a row, and doing it on a schedule. Modded Minecraft
-servers are updated to their modpack's newest version from CurseForge, which needs the CurseForge API key.
+servers are updated to their modpack's newest version from CurseForge, which needs the CurseForge API key, and Paper
+servers to the newest stable build of their Minecraft version from PaperMC.
 
 The schedule is a Windows scheduled task that starts this app with --scheduled-update, so it works while the app is
 closed. It has to run as administrator, because servers that are services can't be stopped without that."""
@@ -12,7 +13,7 @@ import sys
 import time
 from xml.sax.saxutils import escape
 
-from . import alerts, builds, curseforge, modpack, mods as server_mods, paths, services, settings, steamcmd
+from . import alerts, builds, curseforge, modpack, mods as server_mods, paper, paths, services, settings, steamcmd
 from .servers import ServerError, load_games, load_servers
 
 HISTORY = os.path.join(paths.DATA, "update-history.txt")
@@ -33,7 +34,17 @@ def is_pack(server):
 
 
 def can_schedule(server):
-    return can_check(server) or is_pack(server)
+    return can_check(server) or is_pack(server) or paper.is_paper(server)
+
+
+def paper_label(have):
+    return f"{have['version']} build {have['build']}" if have.get("build") else have["version"] or "unknown"
+
+
+def latest_paper(server):
+    """The newest stable build of the Minecraft version the Paper server is on. Raises ServerError if that can't be
+    found out, and returns None if there's no stable build."""
+    return paper.latest(paper.installed(server)["version"])
 
 
 def pack_version(server):
@@ -258,7 +269,7 @@ def run_scheduled():
             record(f"{s.name}: couldn't tell which build is the latest.")
     mods = {s.id: mods_due(s) for s in waiting}
     waiting = [s for s in waiting if is_old(s, newest.get(s.id)) or mods[s.id]]
-    packs = {}
+    packs, papers = {}, {}
     for s in [s for s in chosen if is_pack(s)]:
         try:
             pack = latest_pack(s)
@@ -268,6 +279,16 @@ def run_scheduled():
             continue
         if pack.version != pack_version(s):
             packs[s.id] = pack
+            waiting.append(s)
+    for s in [s for s in chosen if not is_pack(s) and paper.is_paper(s)]:
+        try:
+            build = latest_paper(s)
+        except Exception as e:
+            failed = True
+            record(f"{s.name}: couldn't check PaperMC for a new build. {e}")
+            continue
+        if paper.is_newer(paper.installed(s), build):
+            papers[s.id] = build
             waiting.append(s)
     if not waiting:
         record("Checked for updates. Nothing new.")
@@ -293,6 +314,13 @@ def run_scheduled():
                     record(f"{s.name}: modpack updated from {before} to {packs[s.id].version}.")
                     alerts.send("update", f"{s.name} updated", f"{s.name}'s modpack was updated from {before} to "
                                 f"{packs[s.id].version}.")
+                    continue
+                if s.id in papers:
+                    before = paper_label(paper.installed(s))
+                    paper.update(s, papers[s.id], lambda _: None)
+                    after = f"{papers[s.id].version} build {papers[s.id].build}"
+                    record(f"{s.name}: Paper updated from {before} to {after}.")
+                    alerts.send("update", f"{s.name} updated", f"{s.name} was updated from Paper {before} to {after}.")
                     continue
                 if is_old(s, newest.get(s.id)):
                     before = s.installed_build()["build"]
