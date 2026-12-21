@@ -1,5 +1,5 @@
 """A small web page that tells Uptime Kuma, or anything else that can read one, which servers are up. The same background
-task also sends alerts when a server crashes (alerts.py) and makes the every-few-hours world backups (backups.py).
+task also sends alerts when a server crashes (alerts.py) or a drive gets full (disks.py), and makes the every-few-hours world backups (backups.py).
 
 It runs on its own as a Windows task from the moment the PC starts, so it works while the app is closed. The .exe runs a
 copy of itself for that, kept with the app's data, so that the app can still be replaced. It only ever answers questions:
@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 from xml.sax.saxutils import escape
 
-from . import alerts, auto_update, backups, paths, services, settings
+from . import alerts, auto_update, backups, disks, paths, services, settings
 from .servers import load_games, load_servers
 
 DEFAULT = {"on": False, "port": 8765, "network": False, "from": ""}
@@ -154,7 +154,7 @@ def serve():
         return 0
     page = mine[0]
     watcher, web, tried = Watcher(alerts.CrashWatch() if mine[1]["on"] else None), None, 0
-    backing_up = threading.Event()
+    backing_up, looking, looked = threading.Event(), threading.Event(), None
     while True:
         if page["on"] and not web and time.monotonic() - tried > 60:
             tried = time.monotonic()
@@ -174,12 +174,27 @@ def serve():
             if due:
                 backing_up.set()
                 threading.Thread(target=_back_up, args=(due, backing_up), daemon=True).start()
+        if mine[1]["on"] and "disk" in mine[1]["events"] and watcher.at and not looking.is_set() and (
+                looked is None or time.monotonic() - looked > disks.EVERY):
+            looked = time.monotonic()
+            looking.set()
+            threading.Thread(target=_look_at_disks, args=(watcher.servers, looking), daemon=True).start()
         time.sleep(EVERY)
         if _identity(sys.executable) != program or everything() != mine:
             if web:
                 web.shutdown()
                 web.server_close()
             return 0
+
+
+def _look_at_disks(servers, done):
+    """On its own thread, because a network share that's off can take long to answer."""
+    try:
+        disks.look(servers)
+    except Exception:
+        pass  # tried again in a few minutes
+    finally:
+        done.clear()
 
 
 def _back_up(servers, done):

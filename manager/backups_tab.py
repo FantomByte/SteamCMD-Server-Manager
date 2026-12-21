@@ -37,9 +37,11 @@ class BackupsTab(W.QWidget):
         row = W.QHBoxLayout()
         self.now_b = W.QPushButton("Back up now", objectName="primary", clicked=self.back_up)
         self.restore_b = W.QPushButton("Restore…", clicked=self.restore)
+        self.check_b = W.QPushButton("Check all", clicked=self.check)
+        self.check_b.setToolTip("Reads every backup of this server back, and the copies, to see that none is damaged.")
         self.delete_b = W.QPushButton("Delete…", clicked=self.delete)
         self.open_b = W.QPushButton("Open backups folder", clicked=self.open_folder)
-        for b in (self.now_b, self.restore_b, self.delete_b, self.open_b):
+        for b in (self.now_b, self.restore_b, self.check_b, self.delete_b, self.open_b):
             row.addWidget(b)
         row.addStretch(1)
         col.addLayout(row)
@@ -59,7 +61,7 @@ class BackupsTab(W.QWidget):
         self.out = W.QPlainTextEdit(readOnly=True, objectName="mono", maximumHeight=90)
         self.out.hide()
         col.addWidget(self.out)
-        col.addWidget(W.QLabel("They're also made before every update. Where they're kept, how many are kept, backups every "
+        col.addWidget(W.QLabel("They're also made before every update, and each new one is read back to check it. Where they're kept, how many are kept, backups every "
                                "few hours, and a second copy elsewhere are set on the Backups and restarts page.",
                                objectName="muted", wordWrap=True))
         self.refresh()
@@ -100,6 +102,7 @@ class BackupsTab(W.QWidget):
     def buttons(self):
         free = not self.win.job
         self.now_b.setEnabled(free and not backups.missing(self.server))
+        self.check_b.setEnabled(free and bool(self.rows))
         for b in (self.restore_b, self.delete_b):
             b.setEnabled(free and bool(self.selected()))
         for b in (self.choose_b, self.add_b, self.usual_b):
@@ -113,6 +116,12 @@ class BackupsTab(W.QWidget):
 
     def back_up(self):
         self.run(f"Backing up {self.server.name}", lambda report: backups.make(self.server, "by hand", report))
+
+    def check(self):
+        def work(report):
+            count = backups.check_all(self.server, report)
+            report(f"All {count} backups are fine." if count > 1 else "The backup is fine.")
+        self.run(f"Checking {self.server.name}'s backups", work)
 
     def restore(self):
         path = self.selected()

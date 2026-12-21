@@ -1,7 +1,7 @@
 """The Alerts page: where alerts go, and which ones to send."""
 from PyQt5 import QtWidgets as W
 
-from . import alerts, settings, status
+from . import alerts, disks, settings, status
 
 HELP = {
     "discord": "In Discord, open the channel's settings, then Integrations, Webhooks, New Webhook, and Copy Webhook URL.",
@@ -21,7 +21,7 @@ class AlertsPage(W.QWidget):
         col.setContentsMargins(26, 22, 26, 18)
         col.addWidget(W.QLabel("Alerts", objectName="title"))
         col.addWidget(W.QLabel("Get a message when a server crashes, keeps crashing or comes back, and when a scheduled "
-                               "update, restart or backup does something. Crashes are noticed by the background task that "
+                               "update, restart or backup does something, or a drive is getting full. Crashes are noticed by the background task that "
                                "also runs the Uptime Kuma page, so they're seen while this app is closed and when nobody "
                                "is signed in to Windows.", objectName="muted", wordWrap=True))
         box = W.QGroupBox("Where to")
@@ -44,8 +44,19 @@ class AlertsPage(W.QWidget):
         self.events = {}
         for key, label in alerts.EVENTS:
             self.events[key] = b = W.QCheckBox(label)
-            events.addWidget(b)
+            if key != "disk":
+                events.addWidget(b)
             b.toggled.connect(lambda _: self.buttons())
+        row = W.QHBoxLayout()
+        self.disk_gb = W.QSpinBox(minimum=1, maximum=5000, suffix=" GB free")
+        self.disk_gb.valueChanged.connect(lambda _: self.buttons())
+        row.addWidget(self.events["disk"])
+        row.addWidget(W.QLabel("Below"))
+        row.addWidget(self.disk_gb)
+        row.addStretch(1)
+        events.addLayout(row)
+        self.space = W.QLabel(objectName="muted", wordWrap=True)
+        events.addWidget(self.space)
         events.addWidget(W.QLabel("A server you stop from this app, from its scheduled update or restart, or by stopping "
                                   "its service isn't counted as a crash. Closing its window yourself is.",
                                   objectName="muted", wordWrap=True))
@@ -72,11 +83,19 @@ class AlertsPage(W.QWidget):
         self.url.setText(p["url"])
         for key, b in self.events.items():
             b.setChecked(key in p["events"])
+        self.disk_gb.setValue(int(p["disk_gb"]))
         self.buttons()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # Only this PC's drives: asking for a network share that's off would hold up the window.
+        found = [(d, disks.free(d)) for d in sorted(disks.drives(self.win.servers, network=False))]
+        self.space.setText("Free now: " + ", ".join(f"{d} {disks.gb(left)}" for d, left in found if left is not None) + ".")
 
     def plan(self):
         return {"on": self.on.isChecked(), "kind": self.kind.currentData(), "url": self.url.text().strip(),
-                "events": [k for k, b in self.events.items() if b.isChecked()]}
+                "events": [k for k, b in self.events.items() if b.isChecked()],
+                "disk_gb": self.disk_gb.value()}
 
     def save(self):
         new, old = self.plan(), alerts.plan()

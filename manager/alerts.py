@@ -1,5 +1,5 @@
 """Alerts sent to a webhook (Discord, Gotify, ntfy, or any address that takes JSON) when something happens to a server:
-it crashes, keeps crashing, comes back, is updated or restarted, or a backup fails.
+it crashes, keeps crashing, comes back, is updated or restarted, or a backup fails, or when a drive gets full (disks.py).
 
 Crashes are noticed by the background task that also runs the Uptime Kuma page (see status.py), so they're seen while
 the app is closed. A server stopped by this app isn't a crash: Server.stop() leaves a note in the "stopping" folder."""
@@ -20,9 +20,10 @@ EVENTS = [("crash", "A server stops without being stopped from this app"),
           ("back", "A server that crashed is running again"),
           ("update", "A scheduled update installs a new build"),
           ("failed", "A scheduled update, restart or backup fails"),
-          ("restart", "A scheduled restart is done")]
-DEFAULT = {"on": False, "kind": "discord", "url": "", "events": ["crash", "loop", "back", "failed"]}
-URGENT = {"crash", "loop", "failed"}
+          ("restart", "A scheduled restart is done"),
+          ("disk", "A drive with servers or backups is getting full")]
+DEFAULT = {"on": False, "kind": "discord", "url": "", "events": ["crash", "loop", "back", "failed", "disk"], "disk_gb": 20}
+URGENT = {"crash", "loop", "failed", "disk"}
 STOPPING = os.path.join(paths.DATA, "stopping")
 INTENDED = 15 * 60  # seconds a stop from this app counts for
 LOOP_COUNT, LOOP_TIME = 3, 15 * 60
@@ -35,7 +36,10 @@ class AlertError(Exception):
 
 def plan():
     saved = settings.get("alerts")
-    return {**DEFAULT, **(saved if isinstance(saved, dict) else {})}
+    mine = {**DEFAULT, **(saved if isinstance(saved, dict) else {})}
+    if isinstance(saved, dict) and "disk_gb" not in saved and "disk" not in mine["events"]:
+        mine["events"] = [*mine["events"], "disk"]  # saved before there was a disk alert, so nobody turned it off
+    return mine
 
 
 def check(new):

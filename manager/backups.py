@@ -15,7 +15,7 @@ import zipfile
 from . import paths, settings
 
 ROOT = os.path.join(paths.DATA, "world-backups")
-DEFAULT = {"keep": 10, "every_hours": 0, "copy_to": "", "folder": ""}
+DEFAULT = {"keep": 10, "daily": 7, "weekly": 4, "every_hours": 0, "copy_to": "", "folder": ""}
 MANIFEST = "backup.json"
 SAVE_WAIT = 5  # seconds for a server to write its world after being asked to save
 
@@ -57,7 +57,9 @@ def save_plan(new):
                               "usual place.")
     if folder and new["copy_to"] and (_within(folder, new["copy_to"]) or _within(new["copy_to"], folder)):
         raise BackupError("The backup folder and the folder backups are copied to have to be apart.")
-    settings.put("world_backups", {**plan(), **new, "folder": folder, "keep": max(1, int(new.get("keep", 10)))})
+    whole = {**plan(), **new, "folder": folder}
+    settings.put("world_backups", {**whole, "keep": max(1, int(whole["keep"])), "daily": max(0, int(whole["daily"])),
+                                   "weekly": max(0, int(whole["weekly"]))})
 
 
 # ---- moving them ----
@@ -223,14 +225,20 @@ def make(server, reason, report=lambda _: None, protect=None):
         return _make(server, reason, report, protect)
     from . import remote
     off = remote.try_run(server, pause[0])  # so it doesn't write to the world while that's being copied
-    try:
-        return _make(server, reason, report, protect)
-    finally:
-        if off and not remote.try_run(server, pause[1]) and server.process():
+
+    def resume():
+        nonlocal off
+        was, off = off, False
+        if was and not remote.try_run(server, pause[1]) and server.process():
             report(f"Couldn't turn saving on again. Send the server the command {pause[1]}, or restart it.")
+    try:
+        return _make(server, reason, report, protect, resume)
+    finally:
+        resume()
 
 
-def _make(server, reason, report, protect):
+def _make(server, reason, report, protect, copied=lambda: None):
+    """copied is called once the world has been read, before the backup is checked, which can take a while."""
     if server.process() and ask_to_save(server):
         report("Asked the server to save first.")
     where = folders(server)
@@ -260,6 +268,12 @@ def _make(server, reason, report, protect):
             z.writestr(MANIFEST, json.dumps({
                 "server": server.id, "name": server.name, "made": now.isoformat(timespec="seconds"), "reason": reason,
                 "folders": where, "build": build and build["build"], "files": count, "skipped": skipped}, indent=2))
+        if skipped and not count:
+            raise BackupError("None of the world's files could be read, probably because the game has them open. Stop the "
+                              "server and try again.")
+        copied()
+        report("Checking the backup…")
+        check(tmp)
         os.replace(tmp, path)
     except Exception:
         if os.path.exists(tmp):
@@ -269,24 +283,44 @@ def _make(server, reason, report, protect):
         report(f"{len(skipped)} file(s) couldn't be read, probably because the game had them open: "
                + ", ".join(os.path.basename(p) for p in skipped[:5]))
     report(f"Backed up {count} files to {path}")
-    keep = plan()["keep"]
-    prune(target, keep, protect)
+    prune(target, protect)
     copy_to = plan()["copy_to"]
     if copy_to:
         try:
             other = folder_of(server, copy_to)
             os.makedirs(other, exist_ok=True)
-            shutil.copy2(path, os.path.join(other, name))
-            prune(other, keep)
+            part = os.path.join(other, name + ".tmp")
+            try:
+                shutil.copy2(path, part)
+                check(part)
+                os.replace(part, os.path.join(other, name))
+            finally:
+                if os.path.exists(part):
+                    os.remove(part)
+            prune(other)
             report(f"Copied it to {other}")
-        except OSError as e:
+        except (OSError, BackupError) as e:
             raise BackupError(f"The backup was made, but couldn't be copied to {copy_to}: {e}")
     return path
 
 
-def prune(folder, keep, protect=None):
-    """Keeps the newest few, and the one being restored."""
-    for old in [b["path"] for b in listing(folder)][keep:]:
+def worth_keeping(found, rules):
+    """The paths to keep of a listing: the newest few, the last one of each of the latest days, and of the latest weeks.
+    Only days and weeks that have a backup count, so a server that's been off for a while keeps its old ones."""
+    keep = {b["path"] for b in found[:rules["keep"]]}
+    for count, period in ((rules["daily"], lambda at: at.date()), (rules["weekly"], lambda at: at.isocalendar()[:2])):
+        last = {}
+        for b in found:  # newest first
+            last.setdefault(period(b["made"]), b["path"])
+        keep.update(list(last.values())[:count])
+    return keep
+
+
+def prune(folder, protect=None):
+    """Deletes what isn't worth keeping, except the one being restored."""
+    found = listing(folder)
+    keep = worth_keeping(found, plan())
+    for old in [b["path"] for b in found if b["path"] not in keep]:
         if protect and os.path.normcase(old) == os.path.normcase(protect):
             continue
         try:
@@ -334,6 +368,7 @@ def unchanged(server, reason):
     try:
         if left_out(found["path"]):
             return False  # another try may get everything
+        check(found["path"])
     except BackupError:
         return False
     last = found["made"]
@@ -367,6 +402,39 @@ def contents(path):
         raise BackupError(f"{os.path.basename(path)} can't be read: {e}")
 
 
+def check(path):
+    """Reads a whole backup back. Raises BackupError if any of it is damaged or missing."""
+    about = contents(path)
+    try:
+        with zipfile.ZipFile(path) as z:
+            bad = z.testzip()  # compares every file with its checksum
+            count = sum(not i.is_dir() and i.filename != MANIFEST for i in z.infolist())
+    except Exception as e:  # zlib.error, EOFError and others, depending on where the damage is
+        raise BackupError(f"The backup is damaged and can't be used: {e}")
+    if bad:
+        raise BackupError(f"The backup is damaged: {bad} in it can't be read.")
+    if count < (about.get("files") or 0):
+        raise BackupError(f"The backup is damaged: it has {count} of its {about['files']} files.")
+
+
+def check_all(server, report=lambda _: None):
+    """Checks every backup of a server, and the copies. Returns how many there are. Raises BackupError if any is damaged."""
+    found = backups(server)
+    if plan()["copy_to"]:
+        found += listing(folder_of(server, plan()["copy_to"]))
+    bad = []
+    for n, b in enumerate(found, 1):
+        try:
+            check(b["path"])
+            report(f"{n} of {len(found)}: {b['path']} is fine")
+        except BackupError as e:
+            bad.append(b["path"])
+            report(f"{n} of {len(found)}: {b['path']}: {e}")
+    if bad:
+        raise BackupError(f"{len(bad)} of {len(found)} backups are damaged and can't be restored:\n" + "\n".join(bad[:10]))
+    return len(found)
+
+
 def left_out(path):
     """The files that couldn't be read when a backup was made, as full paths."""
     return list(contents(path).get("skipped") or [])
@@ -380,6 +448,8 @@ def restore(server, path, report=lambda _: None):
     about = contents(path)
     if about.get("server") != server.id:
         raise BackupError(f"This backup is of {about.get('name') or 'another server'}, not {server.name}.")
+    report("Checking the backup…")
+    check(path)  # before anything is touched
     skipped = {os.path.normcase(os.path.normpath(p)) for p in about.get("skipped") or []}
     if not missing(server):
         report("Backing up the current worlds first, so this can be undone…")

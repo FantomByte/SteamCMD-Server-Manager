@@ -33,6 +33,10 @@ class SchedulePage(W.QWidget):
         form.setHorizontalSpacing(18)
         self.keep = W.QSpinBox(minimum=1, maximum=500, suffix=" backups")
         self.keep.setMaximumWidth(140)
+        self.daily = W.QSpinBox(minimum=0, maximum=366, suffix=" days", specialValueText="None")
+        self.weekly = W.QSpinBox(minimum=0, maximum=260, suffix=" weeks", specialValueText="None")
+        for spin in (self.daily, self.weekly):
+            spin.setMaximumWidth(140)
         self.every = W.QSpinBox(minimum=0, maximum=168, suffix=" hours", specialValueText="Never")
         self.every.setMaximumWidth(140)
         place = W.QHBoxLayout()
@@ -50,6 +54,11 @@ class SchedulePage(W.QWidget):
                                  "that fails, the server isn't updated.", objectName="muted", wordWrap=True))
         form.addRow("Keep backups in", place)
         form.addRow("Keep the newest", self.keep)
+        form.addRow("Also keep one a day for", self.daily)
+        form.addRow("Also keep one a week for", self.weekly)
+        form.addRow("", W.QLabel("For each server. The last backup of the day or week is kept, and only days and weeks with a "
+                                 "backup count. Others are deleted when a new backup is made.",
+                                 objectName="muted", wordWrap=True))
         form.addRow("Back up running servers every", self.every)
         form.addRow("Also copy each backup to", row)
         form.addRow("", W.QLabel("Backups every few hours are made by the same background task as the Uptime Kuma page, "
@@ -59,7 +68,8 @@ class SchedulePage(W.QWidget):
         save_row.addWidget(self.backups_b)
         save_row.addStretch(1)
         form.addRow("", save_row)
-        for signal in (self.folder.textChanged, self.keep.valueChanged, self.every.valueChanged, self.copy_to.textChanged):
+        for signal in (self.folder.textChanged, self.keep.valueChanged, self.daily.valueChanged,
+                       self.weekly.valueChanged, self.every.valueChanged, self.copy_to.textChanged):
             signal.connect(lambda _: self.buttons())
         return box
 
@@ -77,7 +87,7 @@ class SchedulePage(W.QWidget):
         folder = self.folder.text().strip()
         if folder and os.path.normcase(os.path.normpath(folder)) == os.path.normcase(backups.ROOT):
             folder = ""
-        return {"keep": self.keep.value(), "every_hours": self.every.value(),
+        return {"keep": self.keep.value(), "daily": self.daily.value(), "weekly": self.weekly.value(), "every_hours": self.every.value(),
                 "copy_to": self.copy_to.text().strip(), "folder": folder}
 
     def ask_to_move(self, old, new):
@@ -182,6 +192,8 @@ class SchedulePage(W.QWidget):
     def fill(self):
         b = backups.plan()
         self.keep.setValue(int(b["keep"]))
+        self.daily.setValue(int(b["daily"]))
+        self.weekly.setValue(int(b["weekly"]))
         self.every.setValue(int(b["every_hours"]))
         self.copy_to.setText(b["copy_to"])
         self.folder.setText(b["folder"])

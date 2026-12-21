@@ -6,6 +6,7 @@ __pycache__/
 # Each person's own servers and locations.
 settings.json
 update-history.txt
+low-disks.json
 art/
 build/
 dist/

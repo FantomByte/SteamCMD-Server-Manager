@@ -205,10 +205,15 @@ The **Backups and restarts** page sets:
 - **Where to keep backups.** Each server's backups go in a folder of their own in there. When you choose another folder,
   the app offers to move the backups you have to it, and says if there isn't enough room. Backups you leave behind stay
   where they are, but aren't listed any more.
-- **How many to keep** of each server. Older ones are deleted.
+- **How many to keep** of each server: the newest 10, the last one of each day for 7 days, and the last one of each week for
+  4 weeks, unless you change it. Only days and weeks with a backup count. The rest are deleted when a new backup is made.
 - **Every few hours** for running servers. This is done by the same background task as the Uptime Kuma page, so it also
   happens while the app is closed.
 - **A second copy**, such as another drive or a network share.
+
+Each new backup, and its second copy, is read back in full before older ones are deleted. One that's damaged is thrown away
+and counts as failed, so the server isn't updated and an alert is sent if it was made on a schedule. **Check all** on the
+Backups tab checks the ones you already have, and a backup is checked again before it's restored.
 
 Unless you choose another folder, backups are in `world-backups` next to your server list, one zip per backup. Each zip has a `backup.json` that says where
 its folders came from.
@@ -238,8 +243,10 @@ they're restarted without a warning.
 
 - a server stops without being stopped from the app, which usually means it crashed,
 - it keeps crashing (3 times in 15 minutes), and when it's running again,
-- a scheduled update installs a new build, or
-- a scheduled update, restart or backup fails.
+- a scheduled update installs a new build,
+- a scheduled update, restart or backup fails, or
+- a drive with servers or backups on it has less than 20 GB free. You can change the limit. It's sent once, until the drive
+  has room again.
 
 Click **Send a test** to check the address. Crashes are noticed by the background task that also runs the Uptime Kuma page,
 so this works while the app is closed and when nobody is signed in. A server stopped from the app, by its schedule, or by
