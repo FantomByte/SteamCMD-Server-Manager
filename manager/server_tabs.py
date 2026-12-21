@@ -113,11 +113,15 @@ class PlayersTab(W.QWidget):
             row.addStretch(1)
             inner.addLayout(row)
             col.addWidget(box)
-        self.lists = []
+        self.lists, self.switches, self.saving = [], {}, False
         for spec, path in playerlists.lists(server):
             box = W.QGroupBox(spec["label"])
             inner = W.QVBoxLayout(box)
             inner.addWidget(W.QLabel(spec.get("help", ""), objectName="muted", wordWrap=True))
+            if spec.get("switch"):
+                switch = self.switches[spec["id"]] = W.QCheckBox(spec["switch"]["label"])
+                switch.clicked.connect(lambda on, s=spec: self.turn(s, on))
+                inner.addWidget(switch)
             edit = W.QPlainTextEdit(objectName="mono")
             edit.setPlaceholderText("Nobody yet. One per line.")
             edit.setMinimumHeight(70)
@@ -142,10 +146,30 @@ class PlayersTab(W.QWidget):
 
     def load_lists(self):
         for spec, path, edit, _ in self.lists:
-            entries = playerlists.read(path)
+            try:
+                entries = playerlists.read(path, spec)
+                edit.setReadOnly(False)
+            except (playerlists.ListError, OSError) as e:
+                entries = []
+                edit.setReadOnly(True)
+                edit.setPlaceholderText(str(e))
             self.saved[spec["id"]] = entries
             edit.setPlainText("\n".join(entries))
+        self.show_switches()
         self.buttons()
+
+    def show_switches(self):
+        for spec, *_ in self.lists:
+            if spec["id"] in self.switches:
+                try:
+                    self.switches[spec["id"]].setChecked(playerlists.is_on(self.server, spec))
+                except Exception:
+                    pass  # the settings can't be read, which their own tab says
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self.unsaved() and not self.saving:
+            self.load_lists()  # the game may have changed them
 
     def changed(self, spec, edit):
         return [line.strip() for line in edit.toPlainText().splitlines() if line.strip()] != self.saved.get(spec["id"])
@@ -155,14 +179,38 @@ class PlayersTab(W.QWidget):
 
     def save_list(self, spec, path):
         edit = next(e for s, _, e, _ in self.lists if s is spec)
-        try:
-            entries = playerlists.write(self.server, spec, path, edit.toPlainText().splitlines())
-        except (playerlists.ListError, OSError) as e:
-            return W.QMessageBox.warning(self, f"{spec['label']} wasn't saved", str(e))
-        self.saved[spec["id"]] = entries
-        edit.setPlainText("\n".join(entries))
-        self.win.statusBar().showMessage(f"{spec['label']} saved", 4000)
+        wanted, self.saving = edit.toPlainText().splitlines(), True
         self.buttons()
+
+        def then(entries, error):
+            self.saving = False
+            if error:
+                W.QMessageBox.warning(self, f"{spec['label']} wasn't saved", error)
+                try:
+                    self.saved[spec["id"]] = playerlists.read(path, spec)  # part of it may have worked
+                except (playerlists.ListError, OSError):
+                    pass
+            else:
+                self.saved[spec["id"]] = entries
+                edit.setPlainText("\n".join(entries))
+                self.win.statusBar().showMessage(f"{spec['label']} saved", 4000)
+            self.buttons()
+        start_task(self, lambda: playerlists.save(self.server, spec, path, wanted), then)
+
+    def turn(self, spec, on):
+        if on and not self.saved.get(spec["id"]) and not self.win.ask("Turn it on with an empty list?", "Nobody is on the list yet, so only "
+                                                                      "admins can join until you add someone.", "Turn on"):
+            return self.show_switches()
+        self.saving = True
+        self.buttons()
+
+        def then(_, error):
+            self.saving = False
+            if error:
+                W.QMessageBox.warning(self, "That wasn't changed", error)
+            self.show_switches()
+            self.buttons()
+        start_task(self, lambda: playerlists.turn(self.server, spec, on), then)
 
     def refresh(self, snap):
         if not self.actions:
@@ -184,7 +232,10 @@ class PlayersTab(W.QWidget):
 
     def buttons(self):
         for spec, _, edit, save in self.lists:
-            save.setEnabled(self.changed(spec, edit))
+            save.setEnabled(not self.saving and self.changed(spec, edit))
+            edit.setEnabled(not self.saving)
+        for switch in self.switches.values():
+            switch.setEnabled(not self.saving)
         if self.actions:
             chosen = bool(self.online.selectedItems()) and not self.busy
             self.kick_b.setEnabled(chosen)

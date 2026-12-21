@@ -18,7 +18,7 @@ KIND = "SteamCMD Server Manager settings"
 LIMIT = 8 * 2 ** 20
 # Only what's listed here is exported, so that something secret that's added later can't end up in the file by itself.
 PLAIN = ("servers", "sidebar", "sidebar_width", "tray", "close_to_tray", "check_updates", "check_games", "mods_auto", "ue4ss_auto",
-         "asked_builds", "memory_check", "history", "world_backups", "schedule", "restarts", "care", "status")
+         "asked_builds", "world_names", "memory_check", "history", "world_backups", "schedule", "restarts", "care", "status")
 PROGRAMS = ("steamcmd", "nssm")  # only used if they're in the same place on the other PC
 SECRET = re.compile(r"""((?:^|\s|\?)[-+/]*[\w.:]*(?:pass|pwd|token|secret|gslt|authkey|apikey)\w*(?:\s*=\s*|\s+))("[^"]*"|[^\s"?]+)""", re.I)
 ID = re.compile(r"[a-z0-9][a-z0-9_]{0,80}")

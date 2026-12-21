@@ -9,6 +9,7 @@
   "rcon": {"config": "settings", "enabled": "RCONEnabled", "port": "RCONPort", "password": "AdminPassword"},
   "commands": {"via": "rcon", "examples": ["ShowPlayers", "Save", "Broadcast Hello", "Info"]},
   "clone": {"ports": [{"argument": "-port", "default": 8211}, {"setting": {"config": "settings", "field": "PublicPort"}}, {"setting": {"config": "settings", "field": "RESTAPIPort"}, "default": 8212}, {"setting": {"config": "settings", "field": "RCONPort"}, "default": 25575}], "name": [{"config": "settings", "field": "ServerName"}]},
+  "worlds": {"in": "{saves}\\0", "has": "Level.sav", "skip": "^(?![0-9A-Fa-f]{32}$)", "ini": {"file": "Pal\\Saved\\Config\\WindowsServer\\GameUserSettings.ini", "key": "DedicatedServerName"}, "name": "id", "find": "A Palworld world is a folder with Level.sav in it.", "note": "In a world from a co-op game, the player who hosted it has to start with a new character, because the game keeps theirs under another ID. If the world has a WorldOption.sav, its settings count instead of the server's."},
   "saves": [{"path": "Pal\\Saved\\SaveGames"}],
   "announce": {"via": "palworld_api"},
   "mods": {

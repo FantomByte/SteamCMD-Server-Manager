@@ -11,6 +11,7 @@
   },
   "mods": {"note": "Abiotic Factor gets mods from mod.io. Add -Mods= with their IDs, separated by semicolons, to the start script with Edit start script on the Overview tab."},
   "clone": {"ports": [{"setting": {"config": "options", "field": "PORT"}, "default": 7777}, {"setting": {"config": "options", "field": "QueryPort"}, "default": 27015}], "name": [{"config": "options", "field": "SteamServerName"}]},
+  "worlds": {"in": "{saves}\\Worlds", "has": "WorldSave_*", "setting": {"config": "options", "field": "WorldSaveName"}, "pattern": "[A-Za-z0-9_-]{1,40}", "find": "An Abiotic Factor world is a folder with WorldSave files in it."},
   "saves": [{"path": "AbioticFactor\\Saved\\SaveGames\\Server"}],
   "size_gb": 4,
   "executable": "AbioticFactor\\Binaries\\Win64\\AbioticFactorServer-Win64-Shipping.exe",

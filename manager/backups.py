@@ -454,6 +454,7 @@ def restore(server, path, report=lambda _: None):
     if not missing(server):
         report("Backing up the current worlds first, so this can be undone…")
         make(server, "before restore", report, protect=path)
+    now = {os.path.normcase(f) for f in folders(server)}
     with zipfile.ZipFile(path) as z:
         for n, target in enumerate(about["folders"]):
             target = os.path.normpath(target)
@@ -485,6 +486,10 @@ def restore(server, path, report=lambda _: None):
                 os.rename(target, aside)
             os.makedirs(os.path.dirname(target), exist_ok=True)
             os.rename(fresh, target)
-            if os.path.exists(aside):
+            if os.path.exists(aside) and any(_within(target, f) for f in now):
                 shutil.rmtree(aside, ignore_errors=True)
+            elif os.path.exists(aside):  # a world the server isn't playing, so it isn't in the backup made just now
+                kept = f"{target} before {datetime.datetime.now():%Y-%m-%d %H-%M-%S}"
+                os.rename(aside, kept)
+                report(f"What was there is kept in {kept}")
             report(f"Restored {target}")

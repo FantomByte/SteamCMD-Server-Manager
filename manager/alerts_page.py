@@ -21,7 +21,7 @@ class AlertsPage(W.QWidget):
         col.setContentsMargins(26, 22, 26, 18)
         col.addWidget(W.QLabel("Alerts", objectName="title"))
         col.addWidget(W.QLabel("Get a message when a server crashes, keeps crashing or comes back, and when a scheduled "
-                               "update, restart or backup does something, or a drive is getting full. Crashes are noticed by the background task that "
+                               "update, restart or backup does something, Java or a mod loader has an update, or a drive is getting full. Crashes are noticed by the background task that "
                                "also runs the Uptime Kuma page, so they're seen while this app is closed and when nobody "
                                "is signed in to Windows.", objectName="muted", wordWrap=True))
         box = W.QGroupBox("Where to")

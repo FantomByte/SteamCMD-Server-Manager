@@ -3,7 +3,7 @@ import os
 
 from PyQt5 import QtCore, QtWidgets as W
 
-from . import backups, settings
+from . import backups, cloud, settings
 
 
 def size_text(size):
@@ -41,7 +41,9 @@ class BackupsTab(W.QWidget):
         self.check_b.setToolTip("Reads every backup of this server back, and the copies, to see that none is damaged.")
         self.delete_b = W.QPushButton("Delete…", clicked=self.delete)
         self.open_b = W.QPushButton("Open backups folder", clicked=self.open_folder)
-        for b in (self.now_b, self.restore_b, self.check_b, self.delete_b, self.open_b):
+        self.cloud_b = W.QPushButton("From the cloud…", clicked=self.from_cloud)
+        self.cloud_b.setToolTip("Shows this server's backups in the cloud, and downloads the one you choose.")
+        for b in (self.now_b, self.restore_b, self.check_b, self.delete_b, self.open_b, self.cloud_b):
             row.addWidget(b)
         row.addStretch(1)
         col.addLayout(row)
@@ -103,6 +105,8 @@ class BackupsTab(W.QWidget):
         free = not self.win.job
         self.now_b.setEnabled(free and not backups.missing(self.server))
         self.check_b.setEnabled(free and bool(self.rows))
+        self.cloud_b.setVisible(bool(cloud.plan()["on"]))
+        self.cloud_b.setEnabled(free)
         for b in (self.restore_b, self.delete_b):
             b.setEnabled(free and bool(self.selected()))
         for b in (self.choose_b, self.add_b, self.usual_b):
@@ -140,12 +144,32 @@ class BackupsTab(W.QWidget):
             text += (f"\n\nThis backup isn't complete: {len(gone)} file(s) couldn't be read when it was made, because the game "
                      f"had them open: {names}. They stay as they are now, so the world may not fit together. Choose another "
                      "backup if you have one.")
+        now = [os.path.normcase(f) for f in backups.folders(self.server)]
+        other = [f for f in backups.contents(path).get("folders", []) if os.path.normcase(os.path.normpath(f)) not in now]
+        if other:
+            text += (f"\n\nThis backup is of a folder that the server isn't using now: {other[0]}. It's put back there. If it's another "
+                     "world, switch to it on the Worlds tab afterwards.")
         if running:
             text += f"\n\nThe server is stopped for this and started again afterwards. {self.page.who_is_on()}"
         if not self.win.ask("Restore this backup?", text, "Restore"):
             return
         s = self.server
         self.run(f"Restoring {s.name}", lambda report: s.while_stopped(lambda: backups.restore(s, path, report), report))
+
+    def from_cloud(self):
+        found = []
+
+        def done():
+            from .cloud_page import CloudDialog
+            if not found:
+                return W.QMessageBox.information(self, "Nothing there", f"There are no backups of {self.server.name} in the cloud yet.")
+            dialog = CloudDialog(self, self.server, found)
+            if dialog.exec_() and dialog.chosen():
+                name = dialog.chosen()
+                self.run(f"Getting {self.server.name}'s backup", lambda report: cloud.download(self.server, name, report))
+        # Once the first job is over, because only one runs at a time.
+        self.win.run_job("Looking in the cloud", lambda _: found.extend(cloud.listing(self.server)),
+                         done=lambda: QtCore.QTimer.singleShot(0, done))
 
     def delete(self):
         path = self.selected()

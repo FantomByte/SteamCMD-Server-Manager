@@ -15,7 +15,12 @@
   "save_command": "SaveWorld",
   "exit_command": "DoExit",
   "mods": {"note": "ARK: Survival Ascended gets mods from CurseForge. Add their project IDs under Mods on the Start options tab: the server downloads them when it starts, and players get them when they join."},
+  "player_lists": [
+    {"id": "admins", "label": "Admins", "path": "ShooterGame\\Saved\\AllowedCheaterAccountIDs.txt", "pattern": "[0-9a-zA-Z]{32}", "help": "Admins can use cheat commands without the admin password. EOS IDs, one per line: 32 letters and numbers, which a player sees after typing whoami in the game's console."},
+    {"id": "permitted", "label": "Allowed to join", "path": "ShooterGame\\Binaries\\Win64\\PlayersExclusiveJoinList.txt", "pattern": "[0-9a-zA-Z]{32}", "help": "Only used when the server's start options have -exclusivejoin in them: then only these players can join. EOS IDs, one per line: 32 letters and numbers, which a player sees after typing whoami in the game's console."}
+  ],
   "clone": {"ports": [{"setting": {"config": "options", "field": "port"}, "default": 7777}, {"setting": {"config": "settings", "field": "RCONPort"}, "default": 27020}], "name": [{"config": "settings", "field": "SessionName"}], "note": "ARK also uses the port after the game port, so the copy's ports are moved by at least 2.", "span": 2},
+  "worlds": {"in": "{saves}\\{map}", "has": "*.ark", "swap": true, "find": "An ARK world is a folder with a file that ends in .ark, such as TheIsland_WP.", "help": "These are the worlds on the map in the start script. Each map keeps its own.", "note": "It has to be of the same map."},
   "saves": [{"path": "ShooterGame\\Saved\\SavedArks"}],
   "size_gb": 15,
   "executable": "ShooterGame\\Binaries\\Win64\\ArkAscendedServer.exe",

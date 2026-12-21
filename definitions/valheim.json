@@ -9,6 +9,7 @@
     {"id": "permitted", "label": "Allowed to join", "path": "{saves}\\permittedlist.txt", "help": "If this list isn't empty, only these players can join. Steam IDs, one per line: the 17-digit number on a player's Steam profile page, such as 76561198000000000."}
   ],
   "clone": {"ports": [{"setting": {"config": "options", "field": "port"}, "default": 2456}], "name": [{"config": "options", "field": "name"}], "note": "Valheim also uses the two ports after the game port, so the copy's ports are moved by at least 3.", "span": 3},
+  "worlds": {"in": "{saves}\\worlds_local", "has": "*.fwl2", "files": [".fwl", ".db"], "skip": "(?i)_backup_|\\.old$", "setting": {"config": "options", "field": "world"}, "name": "keep", "from": "%USERPROFILE%\\AppData\\LocalLow\\IronGate\\Valheim\\worlds_local", "find": "A Valheim world is a folder with a .fwl2 file in it, or for older worlds two files that end in .fwl and .db.", "note": "Close the world in Valheim first. It keeps its own name."},
   "saves": [{"setting": {"config": "options", "field": "savedir"}, "path": "%USERPROFILE%\\AppData\\LocalLow\\IronGate\\Valheim"}],
   "mods": {
     "tool": "package",

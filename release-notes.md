@@ -1,11 +1,10 @@
-- **Java.** **Settings → Java** installs the Java that Minecraft servers need and keeps it up to date. It uses Eclipse Temurin. An update stays in the same folder, so start scripts and services keep working. Servers running on it are stopped for the update, then started again.
-- **NeoForge, Fabric and Forge.** Create a Minecraft server with one of these mod loaders, and update the loader on a server without a modpack. The world is backed up first, and you can go back to the previous version.
-- **Messages and commands at set times.** On the **Automation** tab, have a message or a command sent to a server at the times you choose, or every so often. It works for games that take commands, such as Minecraft, Palworld and 7 Days to Die.
-- **Who played.** The **History** tab can keep who played, when and for how long. It's off until you turn it on for a server, because it's about your friends: tell them.
-- **Enough memory.** Before starting a server, the app checks that the PC has enough free memory for it, and asks you if it doesn't. Change or turn this off under **Settings → General**.
-- **Moving to another PC.** Export the app's settings to a file and import them on another PC. Passwords, tokens and keys aren't in the file, and neither are the servers' own files.
+- **Backups in the cloud.** **Settings → Cloud backups** sends each server's newest backup to Backblaze B2, S3-compatible storage, OneDrive or Dropbox. They're encrypted on your PC first. Keep the recovery key somewhere else: without it nobody can open them.
+- **Worlds.** A new **Worlds** tab switches between a server's worlds, starts a new one, or brings one in from a folder or zip, such as a single player world. The world it plays is backed up before each change. For Minecraft, Valheim, V Rising, Terraria, Palworld, ARK: Survival Ascended, Abiotic Factor and Enshrouded.
+- **Who may join, and who is an admin.** The **Players** tab now has these lists for Minecraft, 7 Days to Die and ARK: Survival Ascended, and admins for Factorio. For Minecraft you enter names, and a running server is told at once.
+- **A test after scheduled updates.** The app waits until the server works again. If it doesn't, the old version and the backup of its world are put back, and you get an alert. This is on for schedules you already have. Turn it off on the **Game updates** page.
+- **Alerts for updates you install yourself.** Get a message when Java, NeoForge, Fabric or Forge has a new version.
 
-Fixed:
-- A Minecraft server that was just restarted could show as running before it was ready.
-- When adding a Minecraft server, the version list could get stuck after changing the kind of server, or keep retrying without an internet connection.
-- The **Add a server** page scrolls when the window is too small for it.
+Changed:
+- Restoring a backup of a world the server doesn't play now keeps what was in that world's folder, under another name.
+
+New in this version and not tried with every provider and game yet: signing in to the cloud storage, and the worlds of Abiotic Factor and Enshrouded. Please report what doesn't work.

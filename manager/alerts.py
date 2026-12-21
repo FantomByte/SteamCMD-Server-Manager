@@ -23,8 +23,9 @@ EVENTS = [("crash", "A server stops without being stopped from this app"),
           ("restart", "A scheduled restart is done"),
           ("care", "A server is restarted automatically, over memory or because it hangs"),
           ("idle", "A server is stopped because nobody plays, or a friend starts one"),
+          ("news", "Java or a mod loader has an update, which you install yourself"),
           ("disk", "A drive with servers or backups is getting full")]
-DEFAULT = {"on": False, "kind": "discord", "url": "", "events": ["crash", "loop", "back", "failed", "care", "disk"], "disk_gb": 20,
+DEFAULT = {"on": False, "kind": "discord", "url": "", "events": ["crash", "loop", "back", "failed", "care", "news", "disk"], "disk_gb": 20,
            "known": [key for key, _ in EVENTS]}
 URGENT = {"crash", "loop", "failed", "care", "disk"}
 STOPPING = os.path.join(paths.DATA, "stopping")
@@ -42,8 +43,9 @@ def plan():
     mine = {**DEFAULT, **(saved if isinstance(saved, dict) else {})}
     if isinstance(saved, dict) and "disk_gb" not in saved and "disk" not in mine["events"]:
         mine["events"] = [*mine["events"], "disk"]  # saved before there was a disk alert, so nobody turned it off
-    if isinstance(saved, dict) and "care" not in saved.get("known", ()) and "care" not in mine["events"]:
-        mine["events"] = [*mine["events"], "care"]
+    for key in ("care", "news"):  # added later, so nobody turned them off
+        if isinstance(saved, dict) and key not in saved.get("known", ()) and key not in mine["events"]:
+            mine["events"] = [*mine["events"], key]
     mine["events"] = [key for key, _ in EVENTS if key in mine["events"]]
     mine["known"] = DEFAULT["known"]
     return mine

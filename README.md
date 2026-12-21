@@ -240,9 +240,27 @@ whose makers only allow downloads in a browser are left for you to update on the
 stable build of the Minecraft version they're on, never a newer Minecraft version. Vanilla Minecraft servers get Mojang's
 newest release.
 
+Java, NeoForge, Fabric and Forge aren't updated on schedule. The page lists the ones that have an update, and
+[an alert](#alerts) can tell you.
+
 If a server hasn't been updated for a long time, Steam may no longer have the details SteamCMD needs (`state is 0x6`). The
 app then has it compare the files themselves instead. Don't delete a server's folder to get past this, as many games keep
 their worlds in it.
+
+### Checking that a server works after its update
+
+With **See whether each server works after its update** ticked, which it is unless you turn it off, a scheduled update is
+followed by a test. The app waits up to 15 minutes for the server to answer the way it did before. If it doesn't, or it keeps
+stopping, the old version and the backup from before the update are put back, the server is started again, and you get an
+alert. The version that didn't work isn't tried again: a Steam game is held at its old build, and Minecraft waits for the next
+version.
+
+- A server that wasn't running isn't started for a test.
+- For servers that can't be asked, the app goes by the log, or by whether the program is still running after 3 minutes.
+  It never undoes an update only because it can't tell.
+- If the old version can't be had any more, the server stays on the new one and the alert says so.
+- Mods updated along with a Steam game aren't put back. The ones it had are in the server's `backups` folder.
+- Updates you start yourself aren't tested.
 
 ### Staying on a build, and going back
 
@@ -284,6 +302,35 @@ Backups tab checks the ones you already have, and a backup is checked again befo
 
 Unless you choose another folder, backups are in `world-backups` next to your server list, one zip per backup. Each zip has a `backup.json` that says where
 its folders came from.
+
+### Copies in the cloud
+
+![Settings, Cloud backups: choosing the storage, and the recovery key](docs/cloud.png)
+
+**Settings → Cloud backups** sends each server's newest backup to storage outside your home: Backblaze B2, anything that works
+like Amazon S3, OneDrive or Dropbox. They're encrypted on this PC first, names included. The background task sends them, so it
+works while the app is closed, at a speed you can limit. Older copies there are deleted by a rule of their own.
+
+**Keep the recovery key somewhere other than this PC.** Without it nobody can open the backups. On a new PC, connect the same
+storage with the same key, then use **From the cloud…** on a server's Backups tab. The app's settings are sent once a day too,
+without passwords and keys, and **Get the app's settings back…** fetches them.
+
+The app downloads [rclone](https://rclone.org) for this from its GitHub page when you connect, and checks it. The storage's keys
+are in a file in the `secrets` folder next to your server list. You get an alert when sending fails three times in a row.
+
+## Worlds
+
+![The Worlds tab of a Minecraft server with three worlds](docs/worlds.png)
+
+The **Worlds** tab lists a server's worlds, and can switch to another one, start a new one, or bring one in from a folder or zip,
+such as a single player world or one from another host. The world it plays is backed up before each change and stays in the
+list. A running server is stopped for it and started again.
+
+It's there for Minecraft, Valheim, V Rising, Terraria, Palworld, ARK: Survival Ascended, Abiotic Factor and Enshrouded. In a
+Palworld world from a co-op game, the player who hosted it has to start with a new character.
+
+A Minecraft world that was played in a newer version than the server's is refused, because it would be damaged. One from an
+older version works, but can't go back afterwards.
 
 ## Scheduled restarts
 
@@ -370,7 +417,8 @@ servers. The bot can't do anything else. Its token is kept in `secrets`, not enc
 - a server stops without being stopped from the app, which usually means it crashed,
 - it keeps crashing (3 times in 15 minutes), and when it's running again,
 - a scheduled update installs a new build,
-- a scheduled update, restart or backup fails,
+- a scheduled update, restart or backup fails, or an update is undone,
+- Java or a server's NeoForge, Fabric or Forge has a new version, once for each,
 - a server is restarted automatically over memory or because it hangs, or that didn't help,
 - a server is stopped because nobody plays, or a friend starts one, or
 - a drive with servers or backups on it has less than 20 GB free. You can change the limit. It's sent once, until the drive
@@ -399,11 +447,19 @@ The app only ever connects to RCON and telnet on this PC, as neither is encrypte
 ## Players
 
 The **Players** tab shows who's online, with **Kick** and **Ban** for Palworld (through its REST API), 7 Days to Die and
-Terraria. It also edits the lists that games keep in text files, one Steam ID per line:
+Terraria. It also edits the lists that games keep in files:
 
+- Minecraft: who's allowed to join, admins and banned, by name. The app looks up the ID that belongs to each name. **Only let
+  these players and the admins join** turns the allowlist on. A running server is told at once, through RCON or its console.
 - Valheim: admins, banned, and who's allowed to join
 - V Rising: admins and banned
 - Palworld: banned
+- Sons of the Forest: admins
+- 7 Days to Die: admins and who's allowed to join. Once anyone is on the second list, only they and the admins can.
+- Factorio: admins, by name
+- ARK: Survival Ascended: admins, and who's allowed to join, which only counts with `-exclusivejoin`
+
+Most games want one Steam ID per line. The help on the tab says which.
 
 A copy of each list is kept with the settings backups before it's changed. Some games only read them when they start.
 
@@ -539,7 +595,8 @@ new one. The main parts:
 | `commands` | The command line: `via` is `rcon`, `telnet`, `console` or `satisfactory_api`, with some `examples`. |
 | `rcon` | Where RCON's settings are: the `config`, and the fields that hold whether it's `enabled`, its `port` and `password`. |
 | `player_actions` | Commands for Kick and Ban, with `{name}`. Not needed when the game has a player API. |
-| `player_lists` | Lists of players kept in text files: `id`, `label`, `path` (`{saves}` is the usual save folder), `help`, and a `pattern` for each line. |
+| `player_lists` | Lists of players kept in text files: `id`, `label`, `path` (`{saves}` is the usual save folder), `help`, and a `pattern` for each line. `format` is for files that aren't plain lines: `names`, `minecraft` or `7dtd`. `add` and `remove` are commands for a running server, and `switch` is the setting that turns the list on. |
+| `worlds` | The Worlds tab: the folder worlds are `in`, the file each `has` or the `files` it's made of, and where the server's choice is kept (`setting` or `ini`). `swap` is for games that always play the same folder, so the others are kept beside it. `minecraft.json`, `valheim.json` and `enshrouded.json` show the three kinds. |
 | `reach` | What "Can players reach it?" checks: `ports` (each with a `setting` or `default`, `count`, `protocol`, `offset`, and `when`), whether `steam` lists it (and `steam_when` a setting has one of some `values`), and a `note`. |
 | `clone` | What changes in a copy of a server: its `ports` (moved), `name`, folders outside the server's folder that a setting can move (`data`), and what to `set` or `forget`. `project_zomboid.json` shows `rename`, for games that tell servers apart by a name. |
 | `mods` | The Mods tab: the `tool` that loads mods and where it comes from, and the folder to `list`. `valheim.json` is the example for tools that are unpacked over the server. |

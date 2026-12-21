@@ -3,18 +3,20 @@ import threading
 
 from PyQt5 import QtCore, QtWidgets as W
 
-from . import auto_update, curseforge, paper, settings, vanilla
+from . import auto_update, curseforge, news, paper, settings, vanilla
 
 EVERY = 6 * 60 * 60 * 1000  # milliseconds between automatic checks
 
 
 class UpdatesPage(W.QWidget):
+    heard = QtCore.pyqtSignal(object)  # updates that aren't on the schedule, from news.py
     checked = QtCore.pyqtSignal(object, str, bool)  # {server id: build}, error, whether to ask about updating
 
     def __init__(self, win):
         super().__init__(objectName="page")
         self.win, self.latest, self.error, self.checking, self.rows = win, {}, "", False, None
         self.checked.connect(self.show_result)
+        self.heard.connect(self.show_news)
         col = W.QVBoxLayout(self)
         col.setContentsMargins(26, 22, 26, 18)
         col.addWidget(W.QLabel("Game updates", objectName="title"))
@@ -23,6 +25,9 @@ class UpdatesPage(W.QWidget):
         self.alert = W.QLabel("The app has moved since the schedule was saved, so scheduled updates won't run. Click Save "
                               "schedule to fix it.", objectName="warning", wordWrap=True)
         col.addWidget(self.alert)
+        self.news = W.QLabel(objectName="muted", wordWrap=True, textFormat=QtCore.Qt.PlainText)
+        self.news.hide()
+        col.addWidget(self.news)
         bar = W.QHBoxLayout()
         self.check_b = W.QPushButton("Check now", clicked=lambda: self.check())
         self.all_b = W.QPushButton("Update all…", objectName="primary", clicked=lambda: self.offer(self.old()))
@@ -74,12 +79,16 @@ class UpdatesPage(W.QWidget):
         col.addLayout(row)
         self.wait = W.QCheckBox("Wait up to 2 hours for people to stop playing, otherwise try again next time")
         col.addWidget(self.wait)
+        self.test = W.QCheckBox("See whether each server works after its update, and go back to the old version if it doesn't")
+        self.test.setToolTip("The app waits up to 15 minutes for the server to answer. If it keeps stopping or no longer answers, the old "
+                             "version and the backup made before the update are put back, and you get an alert.")
+        col.addWidget(self.test)
         col.addWidget(W.QLabel("Works while this app is closed, as long as you're signed in to Windows. Running servers are "
                                "restarted, stopped ones stay stopped. Servers that can't say who's online don't wait. The worlds are "
                                "always backed up first. Modded Minecraft servers get their modpack's newest version from "
                                "CurseForge, which needs the CurseForge API key on their Modpack tab.",
                                objectName="muted", wordWrap=True))
-        for signal in (self.on.toggled, self.day.currentIndexChanged, self.time.timeChanged, self.wait.toggled):
+        for signal in (self.on.toggled, self.day.currentIndexChanged, self.time.timeChanged, self.wait.toggled, self.test.toggled):
             signal.connect(lambda _: self.buttons())
         return box
 
@@ -131,9 +140,14 @@ class UpdatesPage(W.QWidget):
                     pass  # shown as not known
             try:
                 self.checked.emit(*result, ask)
-            except RuntimeError:
-                pass  # the app was closed meanwhile
+                self.heard.emit(news.find(list(self.win.servers))[0])
+            except Exception:
+                pass  # the app was closed meanwhile, or that couldn't be found out
         threading.Thread(target=work, daemon=True).start()
+
+    def show_news(self, found):
+        self.news.setText("\n".join(text for _, _, text in found))
+        self.news.setVisible(bool(found))
 
     def show_result(self, latest, error, ask):
         self.checking, self.error = False, error
@@ -198,6 +212,7 @@ class UpdatesPage(W.QWidget):
         self.day.setCurrentIndex(max(0, self.day.findData(plan["day"])))
         self.time.setTime(QtCore.QTime.fromString(plan["time"], "HH:mm"))
         self.wait.setChecked(bool(plan["wait"]))
+        self.test.setChecked(bool(plan["test"]))
 
     def ticked(self):
         if self.rows is None:
@@ -207,13 +222,13 @@ class UpdatesPage(W.QWidget):
 
     def plan(self):
         return {"on": self.on.isChecked(), "day": self.day.currentData(), "time": self.time.time().toString("HH:mm"),
-                "wait": self.wait.isChecked(), "servers": self.ticked()}
+                "wait": self.wait.isChecked(), "test": self.test.isChecked(), "servers": self.ticked()}
 
     def changed(self):
         old = auto_update.schedule()
         new = self.plan()
         known = {s.id for s in self.servers()}
-        return any(old[k] != new[k] for k in ("on", "day", "time", "wait")) or (
+        return any(old[k] != new[k] for k in ("on", "day", "time", "wait", "test")) or (
             set(old["servers"]) & known != set(new["servers"]))
 
     def save(self):

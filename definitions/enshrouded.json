@@ -5,6 +5,7 @@
   "reach": {"ports": [{"setting": {"config": "server", "field": "queryPort"}, "default": 15637, "protocol": "UDP"}], "steam": true},
   "mods": {"note": "Enshrouded has no official mod support. Community mods change the game's files, can break with any update, and usually aren't needed on the server."},
   "clone": {"ports": [{"setting": {"config": "server", "field": "queryPort"}, "default": 15637}], "name": [{"config": "server", "field": "name"}]},
+  "worlds": {"in": "{saves}", "has": "3ad85aea*", "swap": true, "find": "An Enshrouded world is a savegame folder with a file called 3ad85aea in it."},
   "saves": [{"setting": {"config": "server", "field": "saveDirectory"}, "path": "savegame"}],
   "size_gb": 4,
   "executable": "enshrouded_server.exe",

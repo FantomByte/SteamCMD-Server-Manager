@@ -16,6 +16,8 @@ from . import (__version__, art, auto_update, backups, clone, configs, paper, pa
                steamcmd, vanilla)
 from .add_page import AddPage, ServerDialog, pick_nssm
 from .alerts_page import AlertsPage
+from .cloud_page import CloudPage
+from .worlds_tab import WorldsTab
 from .backups_tab import BackupsTab
 from .care_tab import CareTab
 from .discord_page import DiscordPage
@@ -35,7 +37,7 @@ from .schedule_page import SchedulePage
 from .clone_dialog import CopyDialog
 from .flow import FlowLayout
 from .server_tabs import BuildBox, CommandBox, PlayersTab, ReachDialog, wants_players_tab
-from . import builds, history, loaders, memory, modrinth, remote
+from . import builds, history, loaders, memory, modrinth, remote, worlds
 from .portal_page import PortalPage
 from .settings_page import SettingsPage
 from . import startup
@@ -489,6 +491,9 @@ class ServerPage(W.QWidget):
         self.tabs.addTab(self.history_tab, "History")
         self.backups_tab = BackupsTab(window, server, self)
         self.tabs.addTab(self.backups_tab, "Backups")
+        self.worlds_tab = WorldsTab(window, server, self) if worlds.can(server) else None
+        if self.worlds_tab:
+            self.tabs.insertTab(self.tabs.indexOf(self.backups_tab), self.worlds_tab, "Worlds")
         self.care_tab = CareTab(window, server)
         self.tabs.addTab(self.care_tab, "Automation")
         self.tabs.addTab(self._service(), "Service")
@@ -953,6 +958,8 @@ class ServerPage(W.QWidget):
         if self.vanilla_tab:
             self.vanilla_tab.refresh()
         self.backups_tab.buttons()
+        if self.worlds_tab:
+            self.worlds_tab.buttons()
         self.care_tab.refresh(snap)
         for tab in (self.modrinth_tab, self.loader_tab):
             if tab:
@@ -1043,12 +1050,13 @@ class Window(W.QMainWindow):
         self.updates_page = UpdatesPage(self)
         self.schedule_page = SchedulePage(self)
         self.alerts_page = AlertsPage(self)
+        self.cloud_page = CloudPage(self)
         self.status_page = StatusPage(self)
         self.portal_page = PortalPage(self)
         self.discord_page = DiscordPage(self)
         self.steamcmd_page, self.java_page = SteamCmdPage(self), JavaPage(self)
         self.add_page = AddPage(self)
-        self.settings_page = SettingsPage(self, [("SteamCMD", self.steamcmd_page), ("Java", self.java_page), ("Alerts", self.alerts_page),
+        self.settings_page = SettingsPage(self, [("SteamCMD", self.steamcmd_page), ("Java", self.java_page), ("Alerts", self.alerts_page), ("Cloud backups", self.cloud_page),
                                                  ("Uptime Kuma", self.status_page), ("Web portal", self.portal_page),
                                                  ("Discord", self.discord_page)])
         for page, name in ((self.services_page, "All services"), (self.updates_page, "Game updates"),
@@ -1351,6 +1359,7 @@ class Window(W.QMainWindow):
         self.updates_page.refresh()
         self.schedule_page.buttons()
         self.alerts_page.buttons()
+        self.cloud_page.buttons()
         self.status_page.buttons()
         self.portal_page.buttons()
         self.discord_page.buttons()

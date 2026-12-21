@@ -7,6 +7,9 @@
   "reach": {"ports": [{"setting": {"config": "options", "field": "port"}, "default": 34197, "protocol": "UDP"}]},
   "rcon": {"config": "options", "port": "rcon-port", "password": "rcon-password", "default_port": 27015},
   "commands": {"via": "rcon", "examples": ["/players online", "/server-save", "/time", "/version"]},
+  "player_lists": [
+    {"id": "admins", "label": "Admins", "path": "server-adminlist.json", "format": "names", "add": "/promote {name}", "remove": "/demote {name}", "pattern": "[\\w.-]{1,60}", "help": "Factorio names, one per line. Admins can use commands in the game, and can kick and ban."}
+  ],
   "player_actions": {"kick": "/kick {name}", "ban": "/ban {name}"},
   "announce": {"command": "{message}"},
   "save_command": "/server-save",

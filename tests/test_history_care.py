@@ -13,7 +13,7 @@ from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from manager import (alerts, answers, auto_update, care, care_task, discord_bot, history, portal, services,  # noqa: E402
+from manager import (alerts, answers, auto_update, care, care_task, discord_bot, history, memory, portal, services,  # noqa: E402
                      settings, status)
 from manager.servers import load_games, make_server  # noqa: E402
 
@@ -68,7 +68,8 @@ class Case(unittest.TestCase):
             self.addCleanup(p.stop)
         settings.put("servers", [{"id": "valheim", "game": "valheim", "install_dir": "x"}])
         self.ops = []
-        for target, name, value in ((services, "change", self.ops.extend), (auto_update, "_my_sid", lambda: "S-1-5"),
+        for target, name, value in ((memory.psutil, "virtual_memory", lambda: mock.Mock(available=64 * GB)),  # not this PC's
+                                    (services, "change", self.ops.extend), (auto_update, "_my_sid", lambda: "S-1-5"),
                                     (services, "is_admin", lambda: True), (services, "list_services", lambda: [])):
             p = mock.patch.object(target, name, value)
             p.start()
@@ -323,7 +324,7 @@ class Task(Case):
 
     def test_older_alert_settings_get_the_new_alert_once(self):
         settings.put("alerts", {"on": True, "kind": "json", "url": "https://x", "events": ["crash"], "disk_gb": 20})
-        self.assertEqual(alerts.plan()["events"], ["crash", "care"])
+        self.assertEqual(alerts.plan()["events"], ["crash", "care", "news"])
         settings.put("alerts", {**alerts.plan(), "events": ["crash"]})
         self.assertEqual(alerts.plan()["events"], ["crash"])
 

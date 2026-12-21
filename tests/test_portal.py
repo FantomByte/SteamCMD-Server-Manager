@@ -106,6 +106,9 @@ class Web(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir, True)
         self.state = portal.State()
+        p = mock.patch("psutil.virtual_memory", lambda: mock.Mock(available=64 * 2 ** 30))  # not this PC's
+        p.start()
+        self.addCleanup(p.stop)
         self.valheim, self.pal = FakeServer("valheim"), FakeServer("pals", {"via": "rcon", "examples": ["Info"]})
         self.state.servers = [self.valheim, self.pal]
         self.state.snaps = {"valheim": snap(False, {"status": "stopped", "name": "valheim"}), "pals": snap(True)}

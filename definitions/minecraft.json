@@ -20,7 +20,13 @@
   "backup_commands": ["save-off", "save-on"],
   "backup_skip": ["session.lock"],
   "player_actions": {"kick": "kick {name}", "ban": "ban {name}"},
+  "player_lists": [
+    {"id": "whitelist", "label": "Allowed to join", "path": "whitelist.json", "format": "minecraft", "add": "whitelist add {name}", "remove": "whitelist remove {name}", "switch": {"config": "settings", "field": "white-list", "label": "Only let these players and the admins join", "on": "whitelist on", "off": "whitelist off"}, "help": "Minecraft names, one per line."},
+    {"id": "admins", "label": "Admins", "path": "ops.json", "format": "minecraft", "add": "op {name}", "remove": "deop {name}", "help": "Minecraft names, one per line. Admins (operators) can use commands in the game, and can always join."},
+    {"id": "banned", "label": "Banned", "path": "banned-players.json", "format": "minecraft", "add": "ban {name}", "remove": "pardon {name}", "help": "Minecraft names, one per line. Take someone off the list to let them join again."}
+  ],
   "announce": {"command": "say {message}"},
+  "worlds": {"in": ".", "has": "level.dat", "beside": ["_nether", "_the_end"], "setting": {"config": "settings", "field": "level-name"}, "seed": true, "from": "%APPDATA%\\.minecraft\\saves", "find": "A Minecraft world is a folder with level.dat in it. Single-player worlds are in %APPDATA%\\.minecraft\\saves.", "note": "Close the world in Minecraft first. If it was made with mods, this server needs the same ones."},
   "saves": [{"setting": {"config": "settings", "field": "level-name"}, "path": "world", "beside": ["_nether", "_the_end"]}],
   "clone": {
     "ports": [
@@ -72,7 +78,7 @@
           {"key": "motd", "label": "Message in the server list", "type": "text"},
           {"key": "max-players", "label": "Player limit", "type": "int", "min": 1, "max": 1000, "default": 20},
           {"key": "server-port", "label": "Port", "type": "int", "min": 1, "max": 65535, "default": 25565, "help": "Forward it as TCP on your router."},
-          {"key": "white-list", "label": "Only people on the whitelist can join", "type": "bool", "help": "Add people with the command: whitelist add Name"},
+          {"key": "white-list", "label": "Only people on the whitelist can join", "type": "bool", "help": "Choose them on the Players tab."},
           {"key": "online-mode", "label": "Check accounts with Mojang", "type": "bool", "help": "Leave this on. Without it anyone can join under any name."}
         ]},
         {"title": "World", "fields": [

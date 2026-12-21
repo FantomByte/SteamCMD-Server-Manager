@@ -4,6 +4,10 @@
   "brand": {"app": 251570, "icon": "f6515dd177b2992aebcb563151fbe836a600f364", "color": "#c8102e"},
   "reach": {"ports": [{"setting": {"config": "settings", "field": "ServerPort"}, "default": 26900, "protocol": "TCP and UDP"}, {"setting": {"config": "settings", "field": "ServerPort"}, "default": 26900, "protocol": "UDP", "offset": 1, "count": 3}], "steam": true, "steam_when": {"setting": {"config": "settings", "field": "ServerVisibility"}, "values": ["2"]}},
   "commands": {"via": "telnet", "examples": ["help", "listplayers", "saveworld", "say \"Hello\""]},
+  "player_lists": [
+    {"id": "admins", "label": "Admins", "path": "{saves}\\serveradmin.xml", "format": "7dtd", "section": "users", "pattern": "\\d{17}|[0-9a-fA-F]{32}", "help": "One ID per line: a 17-digit Steam ID, or the 32-character EOS ID that the log shows when someone joins. New ones get level 0, which may use every command. The others keep the level they have."},
+    {"id": "whitelist", "label": "Allowed to join", "path": "{saves}\\serveradmin.xml", "format": "7dtd", "section": "whitelist", "pattern": "\\d{17}|[0-9a-fA-F]{32}", "help": "If this list isn't empty, only these players and the admins can join. One ID per line: a 17-digit Steam ID, or the 32-character EOS ID that the log shows when someone joins."}
+  ],
   "player_actions": {"kick": "kick \"{name}\"", "ban": "ban add \"{name}\" 10 years"},
   "clone": {"ports": [{"setting": {"config": "settings", "field": "ServerPort"}, "default": 26900}, {"setting": {"config": "settings", "field": "TelnetPort"}, "default": 8081}, {"setting": {"config": "settings", "field": "WebDashboardPort"}, "default": 8080}], "name": [{"config": "settings", "field": "ServerName"}], "data": [{"setting": {"config": "settings", "field": "UserDataFolder"}, "path": "%APPDATA%\\7DaysToDie", "to": "UserData"}], "span": 4},
   "saves": [{"setting": {"config": "settings", "field": "UserDataFolder"}, "inside": "Saves", "path": "%APPDATA%\\7DaysToDie\\Saves"}],

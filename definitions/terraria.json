@@ -6,6 +6,7 @@
   "commands": {"via": "console", "examples": ["help", "playing", "save", "say Hello"]},
   "player_actions": {"kick": "kick {name}", "ban": "ban {name}"},
   "clone": {"ports": [{"setting": {"config": "settings", "field": "port"}, "default": 7777}]},
+  "worlds": {"in": "{saves}", "has": "", "files": [".wld"], "setting": {"config": "settings", "field": "world"}, "value": "path", "from": "%USERPROFILE%\\Documents\\My Games\\Terraria\\Worlds", "find": "A Terraria world is a file that ends in .wld.", "note": "Close the world in Terraria first.", "help": "A new one gets the size and difficulty on the Settings tab."},
   "saves": [{"setting": {"config": "settings", "field": "world"}, "parent": true, "path": "%USERPROFILE%\\Documents\\My Games\\Terraria\\Worlds"}],
   "announce": {"via": "console", "command": "say {message}"},
   "mods": {

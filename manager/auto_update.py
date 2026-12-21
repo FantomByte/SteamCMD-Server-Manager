@@ -14,14 +14,14 @@ import sys
 import time
 from xml.sax.saxutils import escape
 
-from . import alerts, builds, curseforge, modpack, mods as server_mods, paper, paths, services, settings, steamcmd, vanilla
+from . import alerts, builds, curseforge, modpack, mods as server_mods, paper, paths, services, settings, steamcmd, trial, vanilla
 from .servers import ServerError, load_games, load_servers
 
 HISTORY = os.path.join(paths.DATA, "update-history.txt")
 KEEP_LINES = 500
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 PLAYER_WAIT, STEAM_WAIT, RETRY = 2 * 60 * 60, 30 * 60, 5 * 60  # seconds
-DEFAULT = {"on": False, "day": None, "time": "05:00", "wait": True, "servers": []}
+DEFAULT = {"on": False, "day": None, "time": "05:00", "wait": True, "test": True, "servers": []}
 
 
 # ---- what's out of date ----
@@ -141,14 +141,60 @@ def plugins_due(server):
         return None
 
 
-def update_plugins(server, due):
-    """The server's own update has worked by now. Raises if this doesn't."""
+def plugins_key(due):
+    return "plugins " + " ".join(sorted(str(v.get("id")) for v in due[1].values()))
+
+
+def update_plugins(server, due, was=None):
+    """The server's own update has worked by now. Raises if this doesn't. Returns whether the update stays."""
     from . import modrinth
+    was = was and {**was, "at": datetime.datetime.now()}  # Paper may have been updated just before
     kind, found = due
-    done = []
-    server.while_stopped(lambda: done.extend(modrinth.update(server, kind, found, lambda _: None)), lambda _: None)
-    record(f"{server.name}: updated {', '.join(done)}.")
-    alerts.send("update", f"{server.name} updated", f"{server.name}: updated {', '.join(done)}.")
+    done, jars = [], trial.Jars(kind.folder) if was else None
+    try:
+        problem = _attempt(server, was, lambda: server.while_stopped(
+            lambda: done.extend(modrinth.update(server, kind, found, lambda _: None)), lambda _: None), lambda: bool(done))
+        return settle(server, was, f"updated {', '.join(done)}", jars and jars.put_back, plugins_key(due), problem=problem)
+    finally:
+        if jars:
+            jars.forget()
+
+
+# ---- seeing whether it works ----
+def _attempt(server, was, work, changed):
+    """Does an update. Returns why the server didn't start with it, or "". Raises if nothing was updated."""
+    try:
+        work()
+        return ""
+    except Exception as e:
+        if was is None or server.process() or not changed():
+            raise
+        return f"it didn't start ({e})"
+
+
+def settle(server, was, said, undo, version=None, more="", problem="", left=""):
+    """Notes an update once the server works with it, and undoes it if it doesn't. Returns whether it stays."""
+    stays, back, text = trial.test(server, was, undo, problem)
+    if stays and not text:
+        record(f"{server.name}: {said}.")
+        alerts.send("update", f"{server.name} updated", f"{server.name}: {said}.{more}")
+        return True
+    if back and left:
+        text += " " + left
+    if back and version:
+        trial.skip(server, version)
+        text += " That version is skipped from now on. The next one is tried again."
+    record(f"{server.name}: {said}. {text}")
+    alerts.send("failed", f"{server.name}: update undone" if back else f"{server.name} may not work after its update",
+                f"{server.name}: {said}. {text}")
+    return stays
+
+
+def _wanted(server, version):
+    if trial.skipped(server) != version:
+        return True
+    record(f"{server.name}: {version if not version.startswith('plugins ') else 'the newest plugins or mods'} didn't work last time, so not updated.")
+    return False
 
 
 def has_pack(server):
@@ -272,6 +318,13 @@ def _allowed(server):
         raise ServerError("It runs as a service, and this account isn't allowed to stop it.")
 
 
+def _old_build(server, build):
+    old = builds.previous(server)
+    if not old or old["build"] != build:
+        raise ServerError("The app doesn't have the details of the build it had before.")
+    _patiently(lambda: builds.roll_back(server, old, lambda _: None), STEAM_WAIT)
+
+
 def run_scheduled():
     """What the scheduled task does. There's no window, so everything goes in the history."""
     plan = schedule()
@@ -308,7 +361,7 @@ def run_scheduled():
             failed = True
             record(f"{s.name}: couldn't check for a new version of its modpack. {e}")
             continue
-        if pack.version != pack_version(s):
+        if pack.version != pack_version(s) and _wanted(s, pack.version):
             packs[s.id] = pack
             waiting.append(s)
     for s in [s for s in chosen if not is_pack(s) and paper.is_paper(s)]:
@@ -318,7 +371,7 @@ def run_scheduled():
             failed = True
             record(f"{s.name}: couldn't check PaperMC for a new build. {e}")
             continue
-        if paper.is_newer(paper.installed(s), build):
+        if paper.is_newer(paper.installed(s), build) and _wanted(s, f"{build.version} build {build.build}"):
             papers[s.id] = build
             waiting.append(s)
     plain = [s for s in chosen if not is_pack(s) and vanilla.is_vanilla(s)]
@@ -329,10 +382,11 @@ def run_scheduled():
             failed, newest_release = True, None
             record(f"Couldn't check Mojang for a new Minecraft release. {e}")
         for s in plain if newest_release else []:
-            if vanilla.newer(vanilla.installed(s), [newest_release]):
+            if vanilla.newer(vanilla.installed(s), [newest_release]) and _wanted(s, newest_release[0]):
                 vanillas[s.id] = newest_release
                 waiting.append(s)
-    plugins = {s.id: due for s in chosen if s.id not in packs and s.d.get("engine") == "minecraft" and (due := plugins_due(s))}
+    plugins = {s.id: due for s in chosen if s.id not in packs and s.d.get("engine") == "minecraft" and (due := plugins_due(s))
+               and _wanted(s, plugins_key(due))}
     waiting += [s for s in chosen if s.id in plugins and s not in waiting]
     if not waiting:
         record("Checked for updates. Nothing new.")
@@ -352,37 +406,50 @@ def run_scheduled():
                     record(f"{s.name}: not updated, because people were still playing. It's tried again next time.")
                     continue
                 _allowed(s)
+                was, quiet = trial.before(s) if plan["test"] else None, lambda _: None
                 if s.id in packs:
-                    before = pack_version(s) or "the version it had"
-                    update_pack(s, packs[s.id], lambda _: None)
-                    record(f"{s.name}: modpack updated from {before} to {packs[s.id].version}.")
-                    alerts.send("update", f"{s.name} updated", f"{s.name}'s modpack was updated from {before} to "
-                                f"{packs[s.id].version}.")
+                    had, new = pack_version(s), packs[s.id].version
+                    problem = _attempt(s, was, lambda: update_pack(s, packs[s.id], quiet), lambda: pack_version(s) != had)
+                    failed |= not settle(s, was, f"modpack updated from {had or 'the version it had'} to {new}",
+                                         lambda: modpack.undo(s, modpack.previous(s)[0][0], quiet), new, problem=problem)
                     continue
                 if s.id in vanillas:
                     before = vanilla.installed(s)["version"]
-                    vanilla.update(s, *vanillas[s.id], lambda _: None)
-                    record(f"{s.name}: Minecraft updated from {before} to {vanillas[s.id][0]}.")
-                    alerts.send("update", f"{s.name} updated", f"{s.name} was updated from Minecraft {before} to "
-                                f"{vanillas[s.id][0]}. Players need the same version to join.")
+                    problem = _attempt(s, was, lambda: vanilla.update(s, *vanillas[s.id], quiet),
+                                       lambda: vanilla.installed(s)["version"] != before)
+                    failed |= not settle(s, was, f"Minecraft updated from {before} to {vanillas[s.id][0]}", lambda: vanilla.go_back(s, quiet),
+                                         vanillas[s.id][0], " Players need the same version to join.", problem)
                     continue
                 if s.id in papers:
                     before = paper_label(paper.installed(s))
-                    paper.update(s, papers[s.id], lambda _: None)
                     after = f"{papers[s.id].version} build {papers[s.id].build}"
-                    record(f"{s.name}: Paper updated from {before} to {after}.")
-                    alerts.send("update", f"{s.name} updated", f"{s.name} was updated from Paper {before} to {after}.")
+                    problem = _attempt(s, was, lambda: paper.update(s, papers[s.id], quiet),
+                                       lambda: paper_label(paper.installed(s)) != before)
+                    if not settle(s, was, f"Paper updated from {before} to {after}", lambda: paper.go_back(s, quiet), after, problem=problem):
+                        failed = True
+                        continue  # it's been restarted enough for one night
                 if s.id in plugins:
-                    update_plugins(s, plugins[s.id])
+                    failed |= not update_plugins(s, plugins[s.id], was)
                 if s.d.get("engine") == "minecraft":
                     continue
-                if is_old(s, newest.get(s.id)):
-                    before = s.installed_build()["build"]
-                    _patiently(lambda: update(s, newest[s.id], lambda _: None), STEAM_WAIT)
-                    record(f"{s.name}: updated from build {before} to {s.installed_build()['build']}.")
-                    alerts.send("update", f"{s.name} updated", f"{s.name} was updated from build {before} to "
-                                f"{s.installed_build()['build']}.")
-                update_mods(s, mods[s.id], lambda _: None)
+                if not is_old(s, newest.get(s.id)):
+                    update_mods(s, mods[s.id], quiet)
+                    fine, why = trial.watch(s, was) if was and mods[s.id] else (True, "")
+                    if fine is False:
+                        failed = True
+                        record(f"{s.name}: with the updated mods, {why}.")
+                        alerts.send("failed", f"{s.name} may not work after its mods were updated", f"{s.name}: with the updated mods, {why}. "
+                                    "The mods it had are in the server's backups folder. Have a look at it.")
+                    continue
+                before = s.installed_build()["build"]
+                problem = _attempt(s, was, lambda: _patiently(lambda: update(s, newest[s.id], quiet), STEAM_WAIT),
+                                   lambda: s.installed_build()["build"] != before)
+                if not problem:
+                    update_mods(s, mods[s.id], quiet)  # first, because mods often have to match the game
+                # Going back also holds the server at the old build, so the same one isn't tried again.
+                failed |= not settle(s, was, f"updated from build {before} to {s.installed_build()['build']}", lambda: _old_build(s, before),
+                                     problem=problem, left="Its mods weren't put back. The ones it had are in the server's backups folder."
+                                     if mods[s.id] and not problem else "")
             except Exception as e:
                 failed = True
                 record(f"{s.name}: not updated. {e}")

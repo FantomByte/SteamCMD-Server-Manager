@@ -1,6 +1,7 @@
 """A small web page that tells Uptime Kuma, or anything else that can read one, which servers are up. The same background
 task also sends alerts when a server crashes (alerts.py) or a drive gets full (disks.py), makes the every-few-hours world backups
-(backups.py), and records what the servers do (history.py).
+(backups.py), sends them to the cloud (cloud.py), looks for updates that aren't
+on the schedule (news.py), and records what the servers do (history.py).
 
 It runs on its own as a Windows task from the moment the PC starts, so it works while the app is closed. The .exe runs a
 copy of itself for that, kept with the app's data, so that the app can still be replaced. It only ever answers questions:
@@ -20,7 +21,7 @@ import urllib.error
 import urllib.request
 from xml.sax.saxutils import escape
 
-from . import alerts, auto_update, backups, disks, history, paths, services, settings
+from . import alerts, auto_update, backups, cloud, disks, history, news, paths, services, settings
 from .servers import load_games, load_servers
 
 DEFAULT = {"on": False, "port": 8765, "network": False, "from": ""}
@@ -33,16 +34,17 @@ def plan():
     return {**DEFAULT, **(saved if isinstance(saved, dict) else {})}
 
 
-def wanted(page=None, alert=None, backup=None, past=None):
-    """Whether the background task should run: for the status page, alerts, backups every few hours, or the history.
+def wanted(page=None, alert=None, backup=None, past=None, away=None):
+    """Whether the background task should run: for the status page, alerts, backups every few hours or to the cloud, or the history.
     The history is recorded whenever it runs."""
     page, alert, backup, past = page or plan(), alert or alerts.plan(), backup or backups.plan(), past or history.plan()
-    return bool(page["on"] or alert["on"] or backup["every_hours"] or past["on"])
+    away = away or cloud.plan()
+    return bool(page["on"] or alert["on"] or backup["every_hours"] or past["on"] or away["on"])
 
 
 def everything():
     """What the running task goes by. It ends when this changes, and the task starts it again within a minute."""
-    return plan(), alerts.plan(), backups.plan(), history.plan()
+    return plan(), alerts.plan(), backups.plan(), history.plan(), cloud.plan()
 
 
 def describe(server, snap):
@@ -162,6 +164,7 @@ def serve():
     page = mine[0]
     watcher, web, tried = Watcher(alerts.CrashWatch(note=history.note), history.Recorder()), None, 0
     backing_up, looking, looked = threading.Event(), threading.Event(), None
+    chores = Chores()
     while True:
         if page["on"] and not web and time.monotonic() - tried > 60:
             tried = time.monotonic()
@@ -169,7 +172,7 @@ def serve():
                 web = make_web_server(watcher, page["port"], page["network"])
                 threading.Thread(target=web.serve_forever, daemon=True).start()
             except OSError:
-                if not (mine[1]["on"] or mine[2]["every_hours"] or mine[3]["on"]):
+                if not (mine[1]["on"] or mine[2]["every_hours"] or mine[3]["on"] or mine[4]["on"]):
                     return 1  # something else has the port; the task tries again within a minute
                 # alerts and backups still work; the port is tried again in a minute
         try:
@@ -186,12 +189,43 @@ def serve():
             looked = time.monotonic()
             looking.set()
             threading.Thread(target=_look_at_disks, args=(watcher.servers, looking), daemon=True).start()
+        if mine[4]["on"] and watcher.at:
+            chores.run("cloud", cloud.EVERY, lambda: cloud.look(watcher.servers))
+        if mine[1]["on"] and "news" in mine[1]["events"] and watcher.at:
+            chores.run("news", news.EVERY, lambda: news.look(watcher.servers), news.RETRY)
         time.sleep(EVERY)
         if _identity(sys.executable) != program or everything() != mine:
             if web:
                 web.shutdown()
                 web.server_close()
+            cloud.stop()
             return 0
+
+
+class Chores:
+    """Slow things done every so often, each on a thread of its own and never twice at once."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.next, self.busy = clock, {}, set()
+
+    def run(self, name, every, work, retry=None):
+        """retry: how soon it's done again if work raises or returns False."""
+        if name in self.busy or self.clock() < self.next.get(name, 0):
+            return None
+        self.busy.add(name)
+
+        def go():
+            fine = False
+            try:
+                fine = work() is not False
+            except Exception:
+                pass
+            finally:
+                self.next[name] = self.clock() + (every if fine or not retry else retry)
+                self.busy.discard(name)
+        t = threading.Thread(target=go, daemon=True)
+        t.start()
+        return t
 
 
 def _look_at_disks(servers, done):

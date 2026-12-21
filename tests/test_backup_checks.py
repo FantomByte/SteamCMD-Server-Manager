@@ -193,7 +193,7 @@ class Disks(Case):
 
     def test_older_settings_get_the_new_alert(self):
         settings.put("alerts", {"on": True, "url": "https://x.test", "events": ["crash"]})
-        self.assertEqual(alerts.plan()["events"], ["crash", "care", "disk"])
+        self.assertEqual(alerts.plan()["events"], ["crash", "care", "news", "disk"])
         alerts.save({**alerts.plan(), "events": ["crash"]})  # turned off
         self.assertEqual(alerts.plan()["events"], ["crash"])
 

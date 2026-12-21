@@ -71,5 +71,8 @@ def remove_server(server_id):
         (data["care"].get("servers") or {}).pop(server_id, None)
     if isinstance(data.get("history"), dict) and data["history"].get("players"):
         data["history"]["players"] = [i for i in data["history"]["players"] if i != server_id]
+    for key in ("world_names", "skipped_updates"):
+        if isinstance(data.get(key), dict):
+            data[key].pop(server_id, None)
     data["servers"] = [e for e in servers() if e.get("id") != server_id]
     atomic_write(PATH, (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
