@@ -185,6 +185,9 @@ class MinecraftServer(Server):
         snap = self.snapshot(services.list_services())
         return snap.get("online") if snap["running"] else 0
 
+    def counted(self, snap):
+        return snap.get("online") if snap["running"] and snap["state"] == "Running" else None
+
     # ---- stopping ----
     def stop(self):
         alerts.stopping(self.id)  # so it isn't taken for a crash

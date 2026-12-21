@@ -26,6 +26,10 @@ if __name__ == "__main__":
         from manager import paths, portal
         paths.leave_children_alone()
         sys.exit(portal.serve())
+    elif sys.argv[1:2] == ["--care"]:
+        from manager import care_task, paths
+        paths.leave_children_alone()
+        sys.exit(care_task.serve())
     elif sys.argv[1:2] == ["--self-test"]:
         from manager.ui import self_test
         sys.exit(self_test(sys.argv[2]))

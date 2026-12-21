@@ -17,6 +17,10 @@ from . import (__version__, art, auto_update, backups, clone, configs, paper, pa
 from .add_page import AddPage, ServerDialog, pick_nssm
 from .alerts_page import AlertsPage
 from .backups_tab import BackupsTab
+from .care_tab import CareTab
+from .discord_page import DiscordPage
+from .history_tab import HistoryTab
+from .modrinth_tab import ModrinthTab
 from .api_page import ApiPage
 from .config_form import ConfigForm
 from .servers import BASE, ServerError, game_for, load_games, load_servers, make_server
@@ -29,7 +33,7 @@ from .schedule_page import SchedulePage
 from .clone_dialog import CopyDialog
 from .flow import FlowLayout
 from .server_tabs import BuildBox, CommandBox, PlayersTab, ReachDialog, wants_players_tab
-from . import builds, remote
+from . import builds, modrinth, remote
 from .portal_page import PortalPage
 from .settings_page import SettingsPage
 from . import startup
@@ -471,8 +475,16 @@ class ServerPage(W.QWidget):
                             server.d.get("engine") == "minecraft" and vanilla.is_vanilla(server) else None)
         if self.vanilla_tab:
             self.tabs.addTab(self.vanilla_tab, "Minecraft")
+        kind = modrinth.kind(server)
+        self.modrinth_tab = ModrinthTab(window, server, self, kind) if kind else None
+        if kind:
+            self.tabs.addTab(self.modrinth_tab, "Plugins" if kind.loader == "paper" else "Mods")
+        self.history_tab = HistoryTab(window, server, theme())
+        self.tabs.addTab(self.history_tab, "History")
         self.backups_tab = BackupsTab(window, server, self)
         self.tabs.addTab(self.backups_tab, "Backups")
+        self.care_tab = CareTab(window, server)
+        self.tabs.addTab(self.care_tab, "Automation")
         self.tabs.addTab(self._service(), "Service")
         if server.d.get("steam_app_id"):
             self.tabs.addTab(self._update(), "Update")
@@ -931,6 +943,9 @@ class ServerPage(W.QWidget):
         if self.vanilla_tab:
             self.vanilla_tab.refresh()
         self.backups_tab.buttons()
+        self.care_tab.refresh(snap)
+        if self.modrinth_tab:
+            self.modrinth_tab.buttons()
         if self.command_box:
             self.command_box.buttons()
         if self.players_tab:
@@ -1019,10 +1034,12 @@ class Window(W.QMainWindow):
         self.alerts_page = AlertsPage(self)
         self.status_page = StatusPage(self)
         self.portal_page = PortalPage(self)
+        self.discord_page = DiscordPage(self)
         self.steamcmd_page = SteamCmdPage(self)
         self.add_page = AddPage(self)
         self.settings_page = SettingsPage(self, [("SteamCMD", self.steamcmd_page), ("Alerts", self.alerts_page),
-                                                 ("Uptime Kuma", self.status_page), ("Web portal", self.portal_page)])
+                                                 ("Uptime Kuma", self.status_page), ("Web portal", self.portal_page),
+                                                 ("Discord", self.discord_page)])
         for page, name in ((self.services_page, "All services"), (self.updates_page, "Game updates"),
                            (self.schedule_page, "Backups and restarts"), (self.add_page, "Add a server"),
                            (self.settings_page, "Settings")):
@@ -1324,6 +1341,7 @@ class Window(W.QMainWindow):
         self.alerts_page.buttons()
         self.status_page.buttons()
         self.portal_page.buttons()
+        self.discord_page.buttons()
         self.steamcmd_page.refresh()
         self.add_page.refresh()
         self.fill_tray()
@@ -1442,6 +1460,10 @@ def self_test(report):
         helper = subprocess.run([sys.executable, *paths.arguments("--ctrl-c", "0")], stdin=subprocess.DEVNULL)
         from PyQt5 import QtNetwork
         result["one_copy"] = QtNetwork.QLocalServer is not None
+        import sqlite3
+        from . import care_task
+        with sqlite3.connect(":memory:") as db:  # for History, and what the Automation task runs
+            result["history"], result["automation"] = db.execute("SELECT sqlite_version()").fetchone()[0], callable(care_task.serve)
         result.update(games=sorted(window.games), servers=len(window.servers), data=paths.DATA, helper=helper.returncode,
                       icon=not app.windowIcon().isNull(), ssl=ssl.OPENSSL_VERSION,
                       pictures=b"jpg" in QtGui.QImageReader.supportedImageFormats())

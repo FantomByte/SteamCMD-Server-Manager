@@ -49,7 +49,7 @@ class LogFollower:
         self._reset()
 
     def _reset(self):
-        self.pos, self.tail = 0, b""
+        self.pos, self.tail, self.partial = 0, b"", False
         self.lines = collections.deque(maxlen=5000)
         self.key_lines = collections.deque(maxlen=5000)
         self.total = self.key_total = 0
@@ -66,6 +66,7 @@ class LogFollower:
                 self._reset()
                 self.file_id = st.st_ino
                 self.pos = max(0, st.st_size - self.MAX_FIRST_READ)
+                self.partial = self.pos > 0  # who joined before that isn't known
             self.mtime = st.st_mtime
             with open(self.path, "rb") as f:
                 f.seek(self.pos)
@@ -472,6 +473,20 @@ class Server:
         if self.player_api:
             return None if snap["players_unknown"] else len(snap["players"])
         return len(snap["players"]) if self.log and (self.log.player_re or self.log.left_re) else None
+
+    def counted(self, snap):
+        """How many are playing by a snapshot, or None unless that's certain. For decisions made while nobody watches."""
+        if not snap["running"] or snap["state"] != "Running":
+            return None
+        if self.d.get("count_players") or self.api:
+            return snap.get("online")
+        if self.player_api:
+            return None if snap.get("players_unknown") else len(snap["players"])
+        if not self.log or not (self.log.player_re or self.log.left_re) or snap.get("players_unknown"):
+            return None
+        if self.log.partial or self.log.mtime < snap.get("started", 0):
+            return None
+        return len(snap["players"])
 
     def update_and_restart(self, exe, validate, report, branch=None, expected=None):
         """Stops the server if it's running, and starts it again afterwards even if the update fails. If it doesn't end up

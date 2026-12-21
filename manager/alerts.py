@@ -21,9 +21,12 @@ EVENTS = [("crash", "A server stops without being stopped from this app"),
           ("update", "A scheduled update installs a new build"),
           ("failed", "A scheduled update, restart or backup fails"),
           ("restart", "A scheduled restart is done"),
+          ("care", "A server is restarted automatically, over memory or because it hangs"),
+          ("idle", "A server is stopped because nobody plays, or a friend starts one"),
           ("disk", "A drive with servers or backups is getting full")]
-DEFAULT = {"on": False, "kind": "discord", "url": "", "events": ["crash", "loop", "back", "failed", "disk"], "disk_gb": 20}
-URGENT = {"crash", "loop", "failed", "disk"}
+DEFAULT = {"on": False, "kind": "discord", "url": "", "events": ["crash", "loop", "back", "failed", "care", "disk"], "disk_gb": 20,
+           "known": [key for key, _ in EVENTS]}
+URGENT = {"crash", "loop", "failed", "care", "disk"}
 STOPPING = os.path.join(paths.DATA, "stopping")
 INTENDED = 15 * 60  # seconds a stop from this app counts for
 LOOP_COUNT, LOOP_TIME = 3, 15 * 60
@@ -39,6 +42,10 @@ def plan():
     mine = {**DEFAULT, **(saved if isinstance(saved, dict) else {})}
     if isinstance(saved, dict) and "disk_gb" not in saved and "disk" not in mine["events"]:
         mine["events"] = [*mine["events"], "disk"]  # saved before there was a disk alert, so nobody turned it off
+    if isinstance(saved, dict) and "care" not in saved.get("known", ()) and "care" not in mine["events"]:
+        mine["events"] = [*mine["events"], "care"]
+    mine["events"] = [key for key, _ in EVENTS if key in mine["events"]]
+    mine["known"] = DEFAULT["known"]
     return mine
 
 
@@ -134,8 +141,8 @@ def was_stopped(server_id, now=None, started=0):
 class CrashWatch:
     """Fed what the servers look like every few seconds. Sends an alert when one goes down that nobody stopped."""
 
-    def __init__(self, send=send, clock=time.time):
-        self.send, self.clock = send, clock
+    def __init__(self, send=send, clock=time.time, note=lambda server_id, kind: None):
+        self.send, self.clock, self.note = send, clock, note  # note keeps it in the history
         self.up, self.crashes, self.down_since, self.looping = {}, {}, {}, set()
         self.started = {}  # when each server's program started
 
@@ -143,6 +150,9 @@ class CrashWatch:
         now, was = self.clock(), self.up.get(server.id)
         up = bool(snap["running"])
         self.up[server.id] = up
+        before = self.started.get(server.id, 0)
+        if was and up and before and snap.get("started", 0) - before > 1:
+            self.note(server.id, "restarted")  # so quickly that it was never seen stopped
         if up:
             self.started[server.id] = snap.get("started", 0)
         if was is None or was == up:
@@ -150,7 +160,9 @@ class CrashWatch:
         if not up:
             service = snap.get("service")
             if was_stopped(server.id, now, self.started.get(server.id, 0)) or (service and service["status"] == "stopped"):
+                self.note(server.id, "stopped")
                 return
+            self.note(server.id, "crashed")
             times = [t for t in self.crashes.get(server.id, []) if now - t < LOOP_TIME] + [now]
             self.crashes[server.id], self.down_since[server.id] = times, now
             restarts = " NSSM starts it again." if service and service["status"] != "stopped" else ""
@@ -163,7 +175,9 @@ class CrashWatch:
             else:
                 self.send("crash", f"{server.name} stopped",
                           f"{server.name} stopped without being stopped from the app. It may have crashed.{restarts}")
-        elif server.id in self.down_since:
+            return
+        self.note(server.id, "started")
+        if server.id in self.down_since:
             gone = round(now - self.down_since.pop(server.id))
             if server.id in self.looping:
                 return  # it's said once it stays up

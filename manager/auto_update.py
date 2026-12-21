@@ -128,6 +128,36 @@ def mods_due(server):
         return None
 
 
+def plugins_due(server):
+    """(kind, {file: newer version}) for the plugins or loose mods of a Minecraft server, or None if there are none or they
+    aren't wanted. A modpack's mods are updated with the pack."""
+    from . import modrinth
+    try:
+        kind = modrinth.kind(server) if server_mods.automatic(server) else None
+        found = kind and not kind.pack and modrinth.newer(server, kind)
+        return (kind, found) if found else None
+    except Exception as e:
+        record(f"{server.name}: couldn't check Modrinth for updates. {e}")
+        return None
+
+
+def update_plugins(server, due):
+    """The server's own update has worked by now. Raises if this doesn't."""
+    from . import modrinth
+    kind, found = due
+    done = []
+    server.while_stopped(lambda: done.extend(modrinth.update(server, kind, found, lambda _: None)), lambda _: None)
+    record(f"{server.name}: updated {', '.join(done)}.")
+    alerts.send("update", f"{server.name} updated", f"{server.name}: updated {', '.join(done)}.")
+
+
+def has_pack(server):
+    """Whether its mods belong to a modpack, rather than being chosen one by one."""
+    from . import modrinth
+    kind = modrinth.kind(server)
+    return is_pack(server) and (kind is None or kind.pack)
+
+
 def update_all(servers, newest, report):
     """Updates one after the other. One that fails doesn't stop the rest."""
     failed = []
@@ -271,7 +301,7 @@ def run_scheduled():
     mods = {s.id: mods_due(s) for s in waiting}
     waiting = [s for s in waiting if is_old(s, newest.get(s.id)) or mods[s.id]]
     packs, papers, vanillas = {}, {}, {}
-    for s in [s for s in chosen if is_pack(s)]:
+    for s in [s for s in chosen if has_pack(s)]:
         try:
             pack = latest_pack(s)
         except Exception as e:
@@ -302,6 +332,8 @@ def run_scheduled():
             if vanilla.newer(vanilla.installed(s), [newest_release]):
                 vanillas[s.id] = newest_release
                 waiting.append(s)
+    plugins = {s.id: due for s in chosen if s.id not in packs and s.d.get("engine") == "minecraft" and (due := plugins_due(s))}
+    waiting += [s for s in chosen if s.id in plugins and s not in waiting]
     if not waiting:
         record("Checked for updates. Nothing new.")
     end, told = time.time() + PLAYER_WAIT, set()
@@ -340,6 +372,9 @@ def run_scheduled():
                     after = f"{papers[s.id].version} build {papers[s.id].build}"
                     record(f"{s.name}: Paper updated from {before} to {after}.")
                     alerts.send("update", f"{s.name} updated", f"{s.name} was updated from Paper {before} to {after}.")
+                if s.id in plugins:
+                    update_plugins(s, plugins[s.id])
+                if s.d.get("engine") == "minecraft":
                     continue
                 if is_old(s, newest.get(s.id)):
                     before = s.installed_build()["build"]

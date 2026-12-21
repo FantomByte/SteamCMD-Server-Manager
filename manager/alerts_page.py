@@ -95,7 +95,7 @@ class AlertsPage(W.QWidget):
     def plan(self):
         return {"on": self.on.isChecked(), "kind": self.kind.currentData(), "url": self.url.text().strip(),
                 "events": [k for k, b in self.events.items() if b.isChecked()],
-                "disk_gb": self.disk_gb.value()}
+                "disk_gb": self.disk_gb.value(), "known": alerts.DEFAULT["known"]}
 
     def save(self):
         new, old = self.plan(), alerts.plan()

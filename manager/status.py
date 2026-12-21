@@ -1,5 +1,6 @@
 """A small web page that tells Uptime Kuma, or anything else that can read one, which servers are up. The same background
-task also sends alerts when a server crashes (alerts.py) or a drive gets full (disks.py), and makes the every-few-hours world backups (backups.py).
+task also sends alerts when a server crashes (alerts.py) or a drive gets full (disks.py), makes the every-few-hours world backups
+(backups.py), and records what the servers do (history.py).
 
 It runs on its own as a Windows task from the moment the PC starts, so it works while the app is closed. The .exe runs a
 copy of itself for that, kept with the app's data, so that the app can still be replaced. It only ever answers questions:
@@ -19,7 +20,7 @@ import urllib.error
 import urllib.request
 from xml.sax.saxutils import escape
 
-from . import alerts, auto_update, backups, disks, paths, services, settings
+from . import alerts, auto_update, backups, disks, history, paths, services, settings
 from .servers import load_games, load_servers
 
 DEFAULT = {"on": False, "port": 8765, "network": False, "from": ""}
@@ -32,15 +33,16 @@ def plan():
     return {**DEFAULT, **(saved if isinstance(saved, dict) else {})}
 
 
-def wanted(page=None, alert=None, backup=None):
-    """Whether the background task should run: for the status page, alerts, or backups every few hours."""
-    page, alert, backup = page or plan(), alert or alerts.plan(), backup or backups.plan()
-    return bool(page["on"] or alert["on"] or backup["every_hours"])
+def wanted(page=None, alert=None, backup=None, past=None):
+    """Whether the background task should run: for the status page, alerts, backups every few hours, or the history.
+    The history is recorded whenever it runs."""
+    page, alert, backup, past = page or plan(), alert or alerts.plan(), backup or backups.plan(), past or history.plan()
+    return bool(page["on"] or alert["on"] or backup["every_hours"] or past["on"])
 
 
 def everything():
     """What the running task goes by. It ends when this changes, and the task starts it again within a minute."""
-    return plan(), alerts.plan(), backups.plan()
+    return plan(), alerts.plan(), backups.plan(), history.plan()
 
 
 def describe(server, snap):
@@ -59,7 +61,8 @@ def describe(server, snap):
 class Watcher:
     """Keeps an up-to-date answer for every server in settings.json."""
 
-    def __init__(self, crashes=None):
+    def __init__(self, crashes=None, recorder=None):
+        self.recorder = recorder
         self.servers, self.seen, self.found, self.at, self.lock = [], None, {}, 0, threading.Lock()
         self.crashes = crashes
 
@@ -85,9 +88,13 @@ class Watcher:
                 if self.crashes:
                     self.crashes.see(s, snap)
                     self.crashes.settle(s)
+                if self.recorder:
+                    self.recorder.add(s, snap)
             except Exception as e:
                 found[s.id] = {"id": s.id, "name": s.name, "up": False, "state": f"couldn't be checked ({type(e).__name__})",
                                "players": None, "uptime": None, "build": None}
+        if self.recorder:
+            self.recorder.save()
         with self.lock:
             self.found, self.at = found, time.monotonic()
 
@@ -153,7 +160,7 @@ def serve():
     if not wanted(*mine):
         return 0
     page = mine[0]
-    watcher, web, tried = Watcher(alerts.CrashWatch() if mine[1]["on"] else None), None, 0
+    watcher, web, tried = Watcher(alerts.CrashWatch(note=history.note), history.Recorder()), None, 0
     backing_up, looking, looked = threading.Event(), threading.Event(), None
     while True:
         if page["on"] and not web and time.monotonic() - tried > 60:
@@ -162,7 +169,7 @@ def serve():
                 web = make_web_server(watcher, page["port"], page["network"])
                 threading.Thread(target=web.serve_forever, daemon=True).start()
             except OSError:
-                if not (mine[1]["on"] or mine[2]["every_hours"]):
+                if not (mine[1]["on"] or mine[2]["every_hours"] or mine[3]["on"]):
                     return 1  # something else has the port; the task tries again within a minute
                 # alerts and backups still work; the port is tried again in a minute
         try:
@@ -294,9 +301,10 @@ def changing(put, undo, ops=()):
 
 
 def copy_needed():
-    """The web portal's task runs the same copy."""
+    """The tasks of the web portal and of the automatic restarts run the same copy."""
+    from . import care
     portal = settings.get("portal")
-    return wanted() or bool(isinstance(portal, dict) and portal.get("on"))
+    return wanted() or care.wanted() or bool(isinstance(portal, dict) and portal.get("on"))
 
 
 def refresh_copy(force=False):

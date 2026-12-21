@@ -65,4 +65,9 @@ def put_server(entry):
 
 
 def remove_server(server_id):
-    put("servers", [e for e in servers() if e.get("id") != server_id])
+    """Also forgets what the app should do with it by itself, because another server may get the same id."""
+    data = load()
+    if isinstance(data.get("care"), dict):
+        (data["care"].get("servers") or {}).pop(server_id, None)
+    data["servers"] = [e for e in servers() if e.get("id") != server_id]
+    atomic_write(PATH, (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))

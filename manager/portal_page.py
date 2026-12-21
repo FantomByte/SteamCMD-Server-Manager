@@ -41,6 +41,15 @@ class PortalPage(W.QWidget):
         form.addRow("Password again", self.again)
         self.password_note = W.QLabel(objectName="muted", wordWrap=True)
         form.addRow("", self.password_note)
+        self.friends = W.QCheckBox("Friends can sign in with a password of their own, and only start servers")
+        self.friends_password = W.QLineEdit(echoMode=W.QLineEdit.Password)
+        self.friends_password.setMaximumWidth(260)
+        form.addRow("", self.friends)
+        form.addRow("Friends' password", self.friends_password)
+        self.friends_label = form.labelForField(self.friends_password)
+        self.friends_note = W.QLabel("They only see the servers you allow with Friends can start it, on a server's Automation "
+                                     "tab. They can't stop them, read logs or see who's on.", objectName="muted", wordWrap=True)
+        form.addRow("", self.friends_note)
         form.addRow("Port", self.port)
         form.addRow("Who can open it", self.who)
         form.addRow("Only from", self.source)
@@ -50,6 +59,7 @@ class PortalPage(W.QWidget):
         form.addRow("", self.help)
         row = W.QHBoxLayout()
         self.save_b = W.QPushButton("Save", objectName="primary", clicked=self.save)
+        row.setSpacing(12)
         row.addWidget(self.save_b)
         self.state = W.QLabel("", objectName="muted", wordWrap=True)
         row.addWidget(self.state, 1)
@@ -75,7 +85,8 @@ class PortalPage(W.QWidget):
         col.addStretch(1)
         self.fill()
         for signal in (self.on.toggled, self.port.valueChanged, self.who.currentIndexChanged, self.source.textChanged,
-                       self.password.textChanged, self.again.textChanged):
+                       self.password.textChanged, self.again.textChanged, self.friends.toggled,
+                       self.friends_password.textChanged):
             signal.connect(lambda _: self.buttons())
         self.timer = QtCore.QTimer(self, interval=5000)
         self.timer.timeout.connect(self.check)
@@ -88,6 +99,9 @@ class PortalPage(W.QWidget):
         self.source.setText(plan["from"])
         self.password.clear()
         self.again.clear()
+        self.friends.setChecked(bool(plan["friends"]))
+        self.friends_password.clear()
+        self.friends_password.setPlaceholderText("Leave empty to keep it" if plan["friends"] else "")
         self.refresh()
 
     def plan(self):
@@ -108,12 +122,28 @@ class PortalPage(W.QWidget):
             return "Choose a password."
         return ""
 
+    def friends_problem(self):
+        typed = self.friends_password.text()
+        if not self.friends.isChecked():
+            return ""
+        if typed and len(typed) < portal.MIN_PASSWORD:
+            return f"Use at least {portal.MIN_PASSWORD} characters for friends too."
+        if typed and typed == self.password.text():
+            return "Friends need another password than yours."
+        return "" if typed or portal.plan()["friends"] else "Choose a password for friends."
+
+    def friends_change(self):
+        """None to keep what there is, "" for no friends, or their new password."""
+        if not self.friends.isChecked():
+            return "" if portal.plan()["friends"] else None
+        return self.friends_password.text() or None
+
     def save(self):
-        if self.problem():
+        if self.problem() or self.friends_problem():
             return
-        new, password = self.plan(), self.password.text()
+        new, password, friends = self.plan(), self.password.text(), self.friends_change()
         self.found = None
-        self.win.run_job("Saving the web portal", lambda _: portal.save(new, password), done=self.fill)
+        self.win.run_job("Saving the web portal", lambda _: portal.save(new, password, friends), done=self.fill)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -166,5 +196,9 @@ class PortalPage(W.QWidget):
                                                f"At least {portal.MIN_PASSWORD} characters. You need it to sign in."))
         self.password_note.setObjectName("warning" if problem and (self.password.text() or self.again.text()) else "muted")
         self.password_note.setStyle(self.password_note.style())
-        changed = any(saved[k] != now[k] for k in now) or bool(self.password.text())
-        self.save_b.setEnabled(not self.win.job and changed and not problem)
+        for w in (self.friends_password, self.friends_label, self.friends_note):
+            w.setVisible(self.friends.isChecked())
+        friends_problem = self.friends_problem()
+        changed = any(saved[k] != now[k] for k in now) or bool(self.password.text()) or self.friends_change() is not None
+        self.save_b.setEnabled(not self.win.job and changed and not problem and not friends_problem)
+        self.save_b.setToolTip(problem or friends_problem)

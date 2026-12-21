@@ -26,10 +26,10 @@ import threading
 import time
 from xml.sax.saxutils import escape
 
-from . import auto_update, backups, paths, remote, services, settings, status, steamcmd
+from . import alerts, auto_update, backups, care, history, paths, remote, services, settings, status, steamcmd
 from .servers import load_games, load_servers
 
-DEFAULT = {"on": False, "port": 8770, "network": True, "from": "", "password": None}
+DEFAULT = {"on": False, "port": 8770, "network": True, "from": "", "password": None, "friends": None}
 ITERATIONS = 310_000
 MIN_PASSWORD = 10
 COOKIE = "portal_session"
@@ -52,7 +52,7 @@ def plan():
 
 def settings_part(p):
     """What the running portal goes by. It ends when this changes, and the task starts it again within a minute."""
-    return {k: p[k] for k in ("on", "port", "network", "from", "password")}
+    return {k: p[k] for k in ("on", "port", "network", "from", "password", "friends")}
 
 
 # ---- passwords ----
@@ -95,11 +95,15 @@ class Sessions:
             self.failures[address].append(now)
         return 0
 
-    def begin(self, address):
+    def begin(self, address, friend=False):
         token, now = secrets.token_urlsafe(32), self.clock()
         with self.lock:
-            self.failures.pop(address, None)
-            self.open[token] = {"made": now, "used": now}
+            if friend:  # only takes its own try back, or friends could go on guessing the real password
+                if self.failures.get(address):
+                    self.failures[address].pop()
+            else:
+                self.failures.pop(address, None)
+            self.open[token] = {"made": now, "used": now, "friend": friend}
         return token
 
     def valid(self, token):
@@ -113,6 +117,10 @@ class Sessions:
                 return False
             found["used"] = now
             return True
+
+    def is_friend(self, token):
+        with self.lock:
+            return bool((self.open.get(token) or {"friend": True})["friend"])
 
     def end(self, token):
         with self.lock:
@@ -226,6 +234,24 @@ class State:
             at = self.at
         return {"checked": at, "servers": [self.describe(s, snap) for s, snap in pairs if snap]}
 
+    def for_friends(self):
+        """Only the servers friends may start, and only what they need: no logs, names of players, builds or errors."""
+        with self.lock:
+            pairs = [(s, self.snaps.get(s.id)) for s in self.servers]
+            at = self.at
+        out = []
+        for s, snap in pairs:
+            if not snap or not care.rules(s.id)["friends"]:
+                continue
+            job = self.jobs.show(s.id)
+            out.append({"id": s.id, "name": s.name, "game": s.d.get("game_name") or s.d.get("name", ""), "friend": True,
+                        "color": (s.d.get("brand") or {}).get("color"), "state": snap["state"], "running": bool(snap["running"]),
+                        "installed": bool(snap.get("installed")), "online": s.counted(snap),
+                        "can_control": bool(snap.get("service")),
+                        "job": job and {"title": job["title"], "running": job["running"],
+                                        "error": job["error"] and "That didn't work. Ask the person who runs the servers."}})
+        return {"checked": at, "servers": out}
+
 
 # ---- actions ----
 def _need_control(server, snap):
@@ -311,6 +337,21 @@ def act(state, server_id, action, body):
     raise PortalError("Unknown action.")
 
 
+def friend_start(state, server_id, where):
+    """Starts a server for a friend, if they may. Raises PortalError."""
+    s, snap = state.server(server_id)
+    if not s or not snap or not care.rules(server_id)["friends"]:
+        raise PortalError("There's no such server.")
+    if not snap.get("service"):
+        raise PortalError(f"{s.name} can't be started from here.")
+    message = act(state, server_id, "start", {})
+    history.note(server_id, "asked", where)
+    auto_update.record(f"{s.name}: started by a friend, from {where}.")
+    threading.Thread(target=alerts.send, daemon=True, args=("idle", f"{s.name} is starting", f"A friend started {s.name} from "
+                                                            f"{where}.")).start()
+    return message
+
+
 def log_lines(state, server_id, everything):
     s, _ = state.server(server_id)
     if not s:
@@ -337,7 +378,7 @@ def same_origin(headers):
 
 
 def make_web_server(state, sessions, p):
-    stored = p["password"]
+    stored, friends = p["password"], p.get("friends")
 
     class Handler(http.server.BaseHTTPRequestHandler):
         server_version, sys_version = "ServerManager", ""
@@ -365,6 +406,9 @@ def make_web_server(state, sessions, p):
 
         def signed_in(self):
             return sessions.valid(self.token())
+
+        def friend(self):
+            return sessions.is_friend(self.token())
 
         def cookie(self, value, age):
             secure = "; Secure" if (self.headers.get("X-Forwarded-Proto") or "").lower() == "https" else ""
@@ -395,6 +439,9 @@ def make_web_server(state, sessions, p):
                 return self.send(404, {"error": "There's nothing here."})
             if not self.signed_in():
                 return self.send(401, {"error": "Sign in first."})
+            if self.friend():
+                return self.send(200, state.for_friends()) if path == "/api/servers" else \
+                    self.send(403, {"error": "Not for friends."})
             if path == "/api/servers":
                 return self.send(200, state.everything())
             m = re.fullmatch(r"/api/servers/([^/]+)/(log|job)", path)
@@ -430,6 +477,9 @@ def make_web_server(state, sessions, p):
                 if wait:
                     return self.send(429, {"error": f"Too many wrong passwords. Try again in {wait // 60 + 1} minutes."})
                 if not check_password(stored, body.get("password")):
+                    if check_password(friends, body.get("password")):
+                        return self.send(200, {"ok": True}, headers={
+                            "Set-Cookie": self.cookie(sessions.begin(address, friend=True), LONGEST)})
                     time.sleep(1)
                     return self.send(401, {"error": "That password isn't right."})
                 return self.send(200, {"ok": True}, headers={"Set-Cookie": self.cookie(sessions.begin(address), LONGEST)})
@@ -442,6 +492,10 @@ def make_web_server(state, sessions, p):
             if not m:
                 return self.send(404, {"error": "There's nothing here."})
             try:
+                if self.friend():
+                    if m.group(2) != "start":
+                        return self.send(403, {"error": "Not for friends."})
+                    return self.send(200, {"ok": True, "message": friend_start(state, m.group(1), "the web portal")})
                 return self.send(200, {"ok": True, "message": act(state, m.group(1), m.group(2), body)})
             except PortalError as e:
                 return self.send(409, {"error": str(e)})
@@ -517,8 +571,9 @@ def task_xml(sid):
 """
 
 
-def save(new, password=""):
-    """new: {on, port, network, from}. password: a new one, or "" to keep the one there is.
+def save(new, password="", friends=None):
+    """new: {on, port, network, from}. password: a new one, or "" to keep the one there is. friends: the password friends
+    sign in with, None to keep it, or "" to have none.
     Call from a worker thread: it may wait for Windows' permission prompt."""
     old = plan()
     new = {**old, **new}
@@ -526,6 +581,16 @@ def save(new, password=""):
         if len(password) < MIN_PASSWORD:
             raise PortalError(f"Use a password of at least {MIN_PASSWORD} characters.")
         new["password"] = hash_password(password)
+    if friends:
+        if len(friends) < MIN_PASSWORD:
+            raise PortalError(f"Use a password of at least {MIN_PASSWORD} characters for friends too.")
+        if check_password(new["password"], friends):
+            raise PortalError("Friends need another password than yours, or they could do everything.")
+        new["friends"] = hash_password(friends)
+    elif friends == "":
+        new["friends"] = None
+    elif password and check_password(new["friends"], password):
+        raise PortalError("Friends already use that password. Choose another one for yourself.")
     if new["on"] and not new["password"]:
         raise PortalError("Choose a password first.")
     if new["on"] and new["network"] and new["from"]:

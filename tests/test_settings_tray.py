@@ -83,7 +83,7 @@ class Window(Base):
                          ["All services", "Game updates", "Backups and restarts", "Add a server", "Settings"])
         s = w.settings_page
         self.assertEqual([s.list.item(i).text() for i in range(s.list.count())],
-                         ["General", "SteamCMD", "Alerts", "Uptime Kuma", "Web portal"])
+                         ["General", "SteamCMD", "Alerts", "Uptime Kuma", "Web portal", "Discord"])
         w.show_page(w.steamcmd_page)
         self.assertIs(w.stack.currentWidget(), s)
         self.assertIs(s.stack.currentWidget().widget(), w.steamcmd_page)

@@ -48,17 +48,27 @@ def from_properties(path):
     return (int(port) if port.isdigit() else 25575, password) if found.get("enable-rcon") == "true" and password else None
 
 
+def _sign_in(s, password):
+    s.sendall(_packet(1, AUTH, password or ""))
+    while True:
+        request_id, kind, _ = _read(s)
+        if kind == AUTH_RESPONSE:
+            if request_id == -1:
+                raise RconError("the server didn't accept the RCON password")
+            return
+
+
+def sign_in(port, password, host="127.0.0.1", timeout=5):
+    """Only signs in, to see whether the server still answers."""
+    with socket.create_connection((host, int(port)), timeout=timeout) as s:
+        _sign_in(s, password)
+
+
 def command(port, password, text, host="127.0.0.1", timeout=5, closing=False):
     """Signs in and runs one command. Returns the answer. Only ever used on this PC, as RCON isn't encrypted. With closing,
     the server may hang up instead of answering."""
     with socket.create_connection((host, int(port)), timeout=timeout) as s:
-        s.sendall(_packet(1, AUTH, password or ""))
-        while True:
-            request_id, kind, _ = _read(s)
-            if kind == AUTH_RESPONSE:
-                if request_id == -1:
-                    raise RconError("the server didn't accept the RCON password")
-                break
+        _sign_in(s, password)
         s.sendall(_packet(2, EXEC, text))
         try:
             return _read(s)[2]

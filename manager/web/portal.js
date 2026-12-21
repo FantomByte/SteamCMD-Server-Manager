@@ -78,14 +78,16 @@ function draw(card, s) {
   $(".dot", card).className = "dot " + (starting ? "starting" : running ? "running" : /check|crash|pending/i.test(s.state) ? "problem" : "");
   const dl = $(".facts", card);
   dl.replaceChildren();
-  if (running) {
+  if (s.friend) {
+    fact(dl, "Players", running && s.online !== null ? String(s.online) : null);
+  } else if (running) {
     fact(dl, "Up for", s.uptime !== null ? duration(s.uptime) : null);
     fact(dl, "Players", s.online !== null ? String(s.online) : s.players_note ? "Unknown" : null);
     fact(dl, "Load", s.cpu !== null ? `${s.cpu}% CPU, ${s.memory} GB memory` : null);
   }
-  fact(dl, "Build", s.build ? s.build + (s.latest && s.latest !== s.build ? ` (${s.latest} available)` : "") : null);
-  fact(dl, "Service", s.service ? s.service.replace(/_/g, " ") : "No");
-  $(".note", card).textContent = s.can_control ? "" : s.control_note;
+  if (!s.friend) fact(dl, "Build", s.build ? s.build + (s.latest && s.latest !== s.build ? ` (${s.latest} available)` : "") : null);
+  if (!s.friend) fact(dl, "Service", s.service ? s.service.replace(/_/g, " ") : "No");
+  $(".note", card).textContent = s.can_control ? "" : s.friend ? "This one can't be started from here." : s.control_note;
 
   const busy = s.job && s.job.running;
   const button = name => $(`[data-action="${name}"]`, card);
@@ -108,6 +110,12 @@ function draw(card, s) {
     const state = $(".job-state", card);
     state.textContent = s.job.running ? "working…" : s.job.error ? s.job.error : "done";
     state.className = "job-state" + (s.job.error ? " error" : "");
+  }
+
+  if (s.friend) {  // friends can only start servers, and the portal refuses everything else
+    for (const b of card.querySelectorAll(".buttons button")) b.hidden = b.dataset.action !== "start";
+    $(".details", card).hidden = true;
+    return;
   }
 
   const details = $(".details", card);
@@ -153,7 +161,7 @@ async function refresh() {
       else if (s.job && (s.job.running || !before || before.running)) loadJob(card);
     }
     for (const [id, card] of cards) if (!seen.has(id)) { card.remove(); cards.delete(id); }
-    if (!data.servers.length) box.textContent = "There are no servers in the app yet.";
+    if (!data.servers.length) box.textContent = "There are no servers here yet.";
     $("#checked").textContent = data.checked ? "Updated " + new Date(data.checked * 1000).toLocaleTimeString() : "";
   } catch (e) {
     if (!$("#login").hidden) return;
@@ -164,7 +172,7 @@ async function refresh() {
 
 async function loadJob(card) {
   const s = card.server;
-  if (!s.job) return;
+  if (!s.job || s.friend) return;
   const data = await call("GET", `/api/servers/${encodeURIComponent(s.id)}/job`).catch(() => null);
   if (data && data.job) {
     const pre = $(".job-lines", card);

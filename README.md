@@ -54,7 +54,8 @@ You can add several servers of the same game. Give each its own ports in its set
 
 ### Settings, start-up and the notification area
 
-**Settings** holds what's set up once: **General**, **SteamCMD**, **Alerts**, **Uptime Kuma** and **Web portal**.
+**Settings** holds what's set up once: **General**, **SteamCMD**, **Alerts**, **Uptime Kuma**, **Web portal** and
+**Discord**.
 
 ![Settings, General: starting with Windows, the notification area and the CurseForge key](docs/app-settings.png)
 
@@ -91,8 +92,9 @@ server and its files alone. The list is kept in `settings.json`.
 ## Minecraft
 
 The app manages Java Edition servers you already have: vanilla, Paper, Forge, NeoForge and Fabric. **Find servers on this PC**
-lists folders with a `server.properties` and `eula.txt`, except ones with "backup" in their path. It can't install a new Minecraft
-server, or update Fabric ones. Vanilla and Paper servers can be updated: see below.
+lists folders with a `server.properties` and `eula.txt`, except ones with "backup" in their path. It can also create
+vanilla, Paper and CurseForge servers, and update vanilla, Paper and modpack servers: see below. It can't update Fabric, NeoForge
+or Forge themselves on a server without a modpack.
 
 ### Creating a Minecraft server
 
@@ -133,6 +135,22 @@ again. The old jar stays, so **Go back to the previous jar** undoes the last upd
 Moving to a newer Minecraft version is a separate choice on the tab, because it upgrades the world and plugins may need new
 versions too. The tab says when PaperMC has stopped supporting your version. The app checks that the start script's Java is
 new enough first.
+
+### Plugins and mods from Modrinth
+
+![The Plugins tab of a Paper server, with updates for two plugins](docs/plugins.png)
+
+Paper servers have a **Plugins** tab, and Fabric, NeoForge and Forge servers a **Mods** tab. **Add a plugin…** searches
+[Modrinth](https://modrinth.com) for ones with a version for your server's Minecraft version and loader. What they need is added
+too, and every download is checked against Modrinth's checksum. The server restarts if it's running.
+
+What's already there is recognised by its checksum, also if you put it there by hand, so it can be updated from the same tab.
+For that the app sends the files' checksums to Modrinth. Files that Modrinth doesn't know are listed, but can't be updated.
+Before an update the worlds are backed up, and the old files are moved to the server's backups. Removed ones go there too. Tick
+**Also update these on the schedule** to include them when the server is updated on its schedule.
+
+On a server with a modpack only mods you added yourself are shown, because the pack's own are updated with the pack. Mods added
+here are put back after a pack update, like the extra mods below. Players need most mods too: the search says which.
 
 ### Updating a modpack
 
@@ -237,6 +255,46 @@ Players are warned beforehand, by default 15, 5 and 1 minutes before, where the 
 Valheim, Core Keeper, Satisfactory, Space Engineers, Windrose and StarRupture can't be sent messages from outside, so
 they're restarted without a warning.
 
+## History
+
+![The History tab of a Valheim server: players, CPU and memory over the last day](docs/history.png)
+
+A server's **History** tab shows its players, CPU and memory over the last day or week, and lists when it started, stopped, crashed
+or was restarted. Red triangles mark crashes and automatic restarts. Point at the graphs to read out a moment.
+
+It's recorded every minute by the background task that also runs the Uptime Kuma page, alerts and backups every few hours. If one
+of those is on, it's recorded already. Otherwise click **Start recording** on the tab. Graphs go back 8 days. They're kept
+in `history.db`, next to your server list.
+
+## Automation
+
+![The Automation tab of a Valheim server](docs/automation.png)
+
+On a server's **Automation** tab, choose what the app does by itself:
+
+- **Restart it when it uses more memory than** a limit for 3 minutes. Players are warned 5 minutes ahead in games that can show
+  messages.
+- **Restart it when it runs but stops answering** for 5 minutes. The app asks Minecraft, Palworld, Satisfactory and games with RCON
+  directly, and others through Steam's server query. **Does it answer now?** shows whether that works for your server. A server that
+  hangs often can't save. If it doesn't close when asked, it's ended by force, and goes back to its last autosave.
+- **Stop it when nobody has played** for a while. Only for games that tell the app how many are playing, and only while that's
+  certain. Uptime Kuma shows a stopped server as down.
+- **Friends can start it**, from the web portal or Discord.
+
+This needs the server to run as a **Windows service**. It's done by a scheduled task of its own with administrator rights, so it works
+while the app is closed and when nobody is signed in. A server is restarted this way at most once an hour. If it needs it again
+sooner, it's left alone and you get an alert.
+
+### Letting friends start servers
+
+**From the web portal:** on **Settings → Web portal**, tick **Friends can sign in** and choose a password for them. With it they
+only see the servers you allow, whether those are up and how many are playing, and a **Start** button. The portal is only for your
+own network or a VPN, so friends elsewhere need one of those, or a reverse proxy with HTTPS.
+
+**From Discord:** **Settings → Discord** connects a bot that you make yourself, and explains how. Friends then write
+`@Servers start Valheim` in the channel you choose, and the bot says when it's up. Everyone who can write there can start those
+servers. The bot can't do anything else. Its token is kept in `secrets`, not encrypted, and is only sent to Discord.
+
 ## Alerts
 
 **Settings → Alerts** sends a message to Discord, Gotify, ntfy or any address that takes JSON when:
@@ -244,7 +302,9 @@ they're restarted without a warning.
 - a server stops without being stopped from the app, which usually means it crashed,
 - it keeps crashing (3 times in 15 minutes), and when it's running again,
 - a scheduled update installs a new build,
-- a scheduled update, restart or backup fails, or
+- a scheduled update, restart or backup fails,
+- a server is restarted automatically over memory or because it hangs, or that didn't help,
+- a server is stopped because nobody plays, or a friend starts one, or
 - a drive with servers or backups on it has less than 20 GB free. You can change the limit. It's sent once, until the drive
   has room again.
 
@@ -349,7 +409,8 @@ task, so it works while the app is closed and when nobody is signed in.
 In the portal, every server shows its state, players, CPU and memory, build and log. You can back it up, check for updates,
 and send it commands if it takes them through RCON, telnet or its API, and kick or ban players where the Players tab can.
 Servers that run as a **Windows service** can also be started, stopped, restarted and updated. The others can't: the portal
-runs in the background, where it can't reach their windows. Make them a service on their Service tab first.
+runs in the background, where it can't reach their windows. Make them a service on their Service tab first. Friends can get a
+password of their own that only starts servers: see [Letting friends start servers](#letting-friends-start-servers).
 
 Keep it safe:
 
