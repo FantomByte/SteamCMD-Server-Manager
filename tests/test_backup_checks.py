@@ -29,9 +29,10 @@ def damage(path):
 class Case(Base):
     def setUp(self):
         super().setUp()
-        p = mock.patch.object(disks, "SAID", os.path.join(self.dir, "low-disks.json"))
-        p.start()
-        self.addCleanup(p.stop)
+        for target, name, value in ((disks, "SAID", os.path.join(self.dir, "low-disks.json")), (disks.paths, "DATA", self.dir)):
+            p = mock.patch.object(target, name, value)  # DATA is on another drive on GitHub than here
+            p.start()
+            self.addCleanup(p.stop)
         self.world = self.put(os.path.join("saves", "world.db"), "a world " * 200)
         self.server = FakeServer(os.path.join(self.dir, "server"), [{"path": os.path.join(self.dir, "saves")}])
 
@@ -180,7 +181,10 @@ class Disks(Case):
     def test_which_drives(self):
         settings.put("world_backups", {"folder": "E:\\Backups", "copy_to": "\\\\nas\\share\\backups"})
         self.server.dir = "d:\\Games\\Valheim"
+        self.server.d["saves"] = []
+        disks.paths.DATA = "F:\\App"  # put back by setUp's patch
         found = disks.drives([self.server])
+        self.assertEqual(found["F:"], ["this app's files"])
         self.assertEqual(found["D:"], ["My Valheim"])
         self.assertEqual(found["E:"], ["backups"])
         self.assertEqual(found["\\\\nas\\share"], ["copies of backups"])
