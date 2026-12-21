@@ -157,9 +157,10 @@ def _needs(loader, minecraft, version, folder):
 
 def install(loader, minecraft, version, folder, report):
     """Makes the loader's files in a folder. It gets Minecraft itself from Mojang."""
+    from . import java as javas
     if not VERSION.fullmatch(version) or not re.fullmatch(r"[\d.]{1,20}", minecraft):
         raise LoaderError("That isn't a version the app can install.")
-    java, url, name = shutil.which("java"), _installer(loader, minecraft, version), NAMES[loader]
+    java, url, name = javas.program(javas.needed_for(minecraft)), _installer(loader, minecraft, version), NAMES[loader]
     if not java:
         raise LoaderError("Java isn't installed, or Windows can't find it. Install it under Settings, Java.")
     report(f"Downloading {name} {version} from {url.split('/')[2]}…")
@@ -194,7 +195,7 @@ def create(loader, folder, minecraft, memory_gb, report):
     address = dict(minecraft_new.vanilla_versions()).get(minecraft)
     if not address:
         raise LoaderError(f"Mojang has no release called {minecraft}.")
-    minecraft_new.check_java(minecraft_new.vanilla_download(address)["java"])
+    java = minecraft_new.check_java(minecraft_new.vanilla_download(address)["java"])
     version = best(loader, minecraft)
     install(loader, minecraft, version, folder, report)
     if loader == "fabric":
@@ -205,7 +206,7 @@ def create(loader, folder, minecraft, memory_gb, report):
         for name in ("run.bat", "run.sh"):  # the app's own script does the same, without waiting for a key at the end
             if os.path.isfile(os.path.join(folder, name)):
                 os.remove(os.path.join(folder, name))
-    minecraft_new._write(os.path.join(folder, minecraft_new.SCRIPT), f"@echo off\r\ncd /d \"%~dp0\"\r\njava {run} nogui\r\n")
+    minecraft_new._write(os.path.join(folder, minecraft_new.SCRIPT), f"@echo off\r\ncd /d \"%~dp0\"\r\n{java} {run} nogui\r\n")
     os.makedirs(os.path.join(folder, "mods"), exist_ok=True)
     return minecraft_new.SCRIPT
 

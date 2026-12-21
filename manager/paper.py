@@ -131,6 +131,15 @@ def _jar_version(path):
     return _look_in(path) or ""
 
 
+def jar_java(path):
+    """The Java version that a Minecraft server jar says it needs, or 0 if it doesn't say."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            return int(json.loads(z.read("version.json")).get("java_version") or 0)
+    except (OSError, zipfile.BadZipFile, KeyError, ValueError, TypeError, AttributeError):
+        return 0
+
+
 def _script_text(server):
     try:
         with open(server.script, encoding="utf-8", errors="replace") as f:
@@ -180,11 +189,49 @@ def is_newer(have, build):
     return bool(build) and (have["version"] != build.version or not have["build"] or build.build > have["build"])
 
 
+# The java at the start of a line that runs a jar, such as java or "C:\\Program Files\\...\\java.exe".
+COMMAND = r'^([ \t]*@?(?:call[ \t]+)?)("[^"\r\n]*javaw?(?:\.exe)?"|[^\s"@]*javaw?(?:\.exe)?)(?=[ \t][^\r\n]*-jar\s+"?{jar}["\s])'
+
+
+def _command(server, jar):
+    """The java that the start script runs this jar with, as it's written there, or None if the app can't tell."""
+    m = re.search(COMMAND.format(jar=re.escape(os.path.relpath(jar, server.dir))), _script_text(server), re.I | re.M)
+    return m.group(2) if m else None
+
+
+def _java_at(server, written):
+    """The java.exe that a script means, or None."""
+    java = os.path.expandvars(written.strip('"'))
+    if os.path.dirname(java):
+        java = os.path.normpath(os.path.join(server.dir, java))
+        java = java if os.path.splitext(java)[1] else java + ".exe"
+        return java if os.path.isfile(java) else None
+    return shutil.which(java)
+
+
+def java_for(server, jar, needed, what, error):
+    """The java.exe to put in the start script, because the one it runs is too old for what's coming, or None if it can
+    stay. Raises error if there's none to put there."""
+    have = java_version(server)
+    if not needed or not have or have >= needed:
+        return None
+    from . import java
+    found = java.pick(needed)
+    if not found:
+        raise error(f"{what} needs Java {needed} or newer, but the start script runs Java {have}, and there's no newer one on this "
+                    "PC. Install it first, under Settings, Java.")
+    if not _command(server, jar) or not server.script.lower().endswith((".bat", ".cmd")):
+        raise error(f"{what} needs Java {needed} or newer, but the start script runs Java {have} in a way the app can't change. "
+                    f"Have the script run this one instead: {found}")
+    return found
+
+
 def java_version(server):
     """The main version of the Java the start script runs, or None if it can't be told."""
-    m = re.search(r'^\s*"?([^"\r\n]*?java(?:w)?(?:\.exe)?)"?\s', _script_text(server), re.I | re.M)
-    java = m.group(1) if m else "java"
-    java = java if os.path.isabs(java) else shutil.which(java) or shutil.which("java")
+    have = re.search(COMMAND.format(jar=r'[^"\r\n]+?\.jar'), _script_text(server), re.I | re.M)
+    m = have or re.search(r'^\s*("?[^"\r\n]*?java(?:w)?(?:\.exe)?"?)\s', _script_text(server), re.I | re.M)
+    java = _java_at(server, m.group(2 if have else 1)) if m else None
+    java = java or shutil.which("java")
     if not java:
         return None
     try:
@@ -249,13 +296,23 @@ def _sha256(path):
     return digest.hexdigest()
 
 
-def _point_script_at(server, old, new):
-    """Changes the jar the start script runs."""
+def _written(java):
+    """A java.exe as a batch file names it."""
+    return '"' + java.replace("%", "%%") + '"'
+
+
+def _point_script_at(server, old, new, java=None):
+    """Changes the jar the start script runs, and with java also what it's run with. Both or neither."""
     text = _script_text(server)
     pattern = re.compile(r'(-jar\s+"?)' + re.escape(os.path.relpath(old, server.dir)) + r'(?=["\s])', re.I)
     changed, count = pattern.subn(lambda m: m.group(1) + os.path.relpath(new, server.dir), text)
     if not count:
         raise PaperError(f"The start script doesn't run {os.path.basename(old)} in a way the app can change.")
+    if java:
+        changed, count = re.subn(COMMAND.format(jar=re.escape(os.path.relpath(new, server.dir))), lambda m: m.group(1) + java,
+                                 changed, flags=re.I | re.M)
+        if not count:
+            raise PaperError("The start script names its Java in a way the app can't change.")
     with open(server.script, "rb") as f:
         raw = f.read()
     newline = "\r\n" if b"\r\n" in raw else "\n"
@@ -279,6 +336,32 @@ def _tidy(server, marks):
     marks["downloaded"] = left
 
 
+def change_script(server, old, new, java, report):
+    """Points the start script at another jar, and at another java.exe if there's one. Returns what to note to undo that."""
+    if not java:
+        if os.path.normcase(new) != os.path.normcase(old):
+            _point_script_at(server, old, new)
+        return {}
+    before = _command(server, old)
+    _point_script_at(server, old, new, _written(java))
+    report(f"The start script ran a Java that's too old for this version. It now runs {java}.")
+    return {"java": _written(java), "previous_java": before}
+
+
+def _java_back(server, marks, now, jar, version):
+    """The Java to put back in the script with an earlier jar, or None to leave it. What it was, unless that's too old."""
+    from . import java, minecraft_new
+    before = marks.get("previous_java")
+    if not before or _command(server, now) != marks.get("java"):
+        return None  # the last update didn't change it, or someone did since
+    needed, path = jar_java(jar) or java.needed_for(version), _java_at(server, before)
+    major = minecraft_new.java_major(path) if path else None
+    if major and major >= needed:
+        return before
+    found = java.pick(needed)
+    return _written(found) if found else None
+
+
 def update(server, build, report):
     """Updates to a build. The download and checks happen while the server runs; then it's stopped, its world is backed
     up, the start script is pointed at the new jar, and it's started again if it was running."""
@@ -288,21 +371,17 @@ def update(server, build, report):
     if not is_newer(have, build):
         raise PaperError("That build isn't newer than the one installed.")
     info = about(build.version)
-    java = java_version(server)
-    if info["java"] and java and java < info["java"]:
-        raise PaperError(f"Paper {build.version} needs Java {info['java']} or newer, but the start script runs Java "
-                         f"{java}. Install a newer one first, under Settings, Java.")
+    java = java_for(server, have["jar"], info["java"], f"Paper {build.version}", PaperError)
     new = download(build, server.dir, report)
 
     def work():
         server.backup_first(report)
-        if os.path.normcase(new) != os.path.normcase(have["jar"]):
-            _point_script_at(server, have["jar"], new)
+        javas = change_script(server, have["jar"], new, java, report)
         marks = _marks(server)
         downloaded = list(dict.fromkeys((marks.get("downloaded") or []) + [os.path.basename(new)]))
         marks = {"jar": os.path.basename(new), "build": build.build, "version": build.version,
                  "previous": os.path.basename(have["jar"]), "previous_build": have["build"],
-                 "previous_version": have["version"], "downloaded": downloaded}
+                 "previous_version": have["version"], "downloaded": downloaded, **javas}
         _tidy(server, marks)
         _save_marks(server, marks)
         report(f"Updated to Paper {build.version} build {build.build}. {os.path.basename(have['jar'])} is kept, so you can "
@@ -329,8 +408,10 @@ def go_back(server, report, find=None):
     have = (find or installed)(server)
 
     def work():
-        _point_script_at(server, have["jar"], os.path.join(server.dir, back[0]))
-        marks = _marks(server)
+        marks, jar = _marks(server), os.path.join(server.dir, back[0])
+        _point_script_at(server, have["jar"], jar, _java_back(server, marks, have["jar"], jar, back[1]))
+        marks.pop("java", None)
+        marks.pop("previous_java", None)
         marks.update(jar=back[0], build=back[2], version=back[1], previous=None, previous_build=None, previous_version=None)
         _save_marks(server, marks)
         report(f"Back on {back[0]}.")

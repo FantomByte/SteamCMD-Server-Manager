@@ -97,13 +97,18 @@ class JavaNeeded(CreateError):
 
 
 def check_java(needed):
+    """What a new server's start script runs: java, or the full path of another one if the first on the PATH is too old."""
     have = java_major()
+    if have is not None and have >= needed:
+        return "java"
+    from . import java
+    found = java.pick(needed)
+    if found:
+        return paper._written(found)
     if have is None:
         raise JavaNeeded("Java isn't installed, or Windows can't find it. Install it under Settings, Java, then try again.")
-    if needed and have < needed:
-        raise JavaNeeded(f"This Minecraft version needs Java {needed} or newer, and servers on this PC run on Java {have}. Install "
-                         "a newer one under Settings, Java, then try again.")
-    return have
+    raise JavaNeeded(f"This Minecraft version needs Java {needed} or newer, and servers on this PC run on Java {have}. Install "
+                     "a newer one under Settings, Java, then try again.")
 
 
 def free_ports(servers):
@@ -233,24 +238,24 @@ def _vanilla(version, report):
     if not url:
         raise CreateError(f"Mojang has no release called {version}.")
     d = vanilla_download(url)
-    check_java(d["java"])
-    return f"minecraft_server.{version}.jar", d["url"], d["sha1"], "sha1", d["size"], f"Minecraft {version}", report
+    java = check_java(d["java"])
+    return java, f"minecraft_server.{version}.jar", d["url"], d["sha1"], "sha1", d["size"], f"Minecraft {version}", report
 
 
 def _paper(version, report):
     build = paper.latest(version)
     if not build:
         raise CreateError(f"PaperMC has only test builds of {version} so far. Choose an earlier version.")
-    check_java(paper.about(version)["java"])
+    java = check_java(paper.about(version)["java"])
     paper._check_address(build.url)
     if not re.fullmatch(r"[0-9a-f]{64}", build.sha256) or not re.fullmatch(r"[\w.+-]+\.jar", build.name):
         raise CreateError("PaperMC described this build in a way the app doesn't trust, so it wasn't downloaded.")
-    return build.name, build.url, build.sha256, "sha256", build.size, f"Paper {version} build {build.build}", report
+    return java, build.name, build.url, build.sha256, "sha256", build.size, f"Paper {version} build {build.build}", report
 
 
-def _jar_server(folder, name, url, sha, algo, size, label, report, memory_gb):
+def _jar_server(folder, java, name, url, sha, algo, size, label, report, memory_gb):
     _download(url, os.path.join(folder, name), sha, algo, size, report, label)
-    _write(os.path.join(folder, SCRIPT), f"@echo off\r\ncd /d \"%~dp0\"\r\njava -Xms{memory_gb}G -Xmx{memory_gb}G -jar {name} nogui\r\n")
+    _write(os.path.join(folder, SCRIPT), f"@echo off\r\ncd /d \"%~dp0\"\r\n{java} -Xms{memory_gb}G -Xmx{memory_gb}G -jar {name} nogui\r\n")
     return SCRIPT
 
 

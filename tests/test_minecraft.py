@@ -348,7 +348,8 @@ class Update(Case):
             with self.assertRaisesRegex(modpack.PackError, "damaged"):
                 modpack.prepare(s, path, lambda _: None)
         with mock.patch.object(modpack, "_get", good), mock.patch.object(modpack.subprocess, "run", run), \
-                mock.patch.object(modpack.shutil, "which", return_value="java.exe"):
+                mock.patch.object(modpack.shutil, "which", return_value="java.exe"), \
+                mock.patch("manager.minecraft_new.java_major", return_value=25):
             self.run_update(s, path)
         self.assertEqual(ran[0][:2] + ran[0][3:4], ["java.exe", "-jar", "--installServer"])
         self.assertTrue(self.there(f"libraries/net/neoforged/neoforge/{V}/win_args.txt"))

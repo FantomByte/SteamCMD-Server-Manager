@@ -85,10 +85,7 @@ def update(server, version, url, report):
     if version == have["version"]:
         raise VanillaError(f"It's already on {version}.")
     d = minecraft_new.vanilla_download(url)
-    java = paper.java_version(server)
-    if java and java < d["java"]:
-        raise VanillaError(f"Minecraft {version} needs Java {d['java']} or newer, but the start script runs Java {java}. "
-                           "Install a newer one first, under Settings, Java.")
+    java = paper.java_for(server, have["jar"], d["java"], f"Minecraft {version}", VanillaError)
     name = f"minecraft_server.{version}.jar"
     new = os.path.join(server.dir, name)
     if not (os.path.isfile(new) and _sha1(new) == d["sha1"]):
@@ -96,12 +93,11 @@ def update(server, version, url, report):
 
     def work():
         server.backup_first(report)
-        if os.path.normcase(new) != os.path.normcase(have["jar"]):
-            paper._point_script_at(server, have["jar"], new)
+        javas = paper.change_script(server, have["jar"], new, java, report)
         marks = paper._marks(server)
         downloaded = list(dict.fromkeys((marks.get("downloaded") or []) + [name]))
         marks = {"jar": name, "build": None, "version": version, "previous": os.path.basename(have["jar"]),
-                 "previous_build": None, "previous_version": have["version"], "downloaded": downloaded}
+                 "previous_build": None, "previous_version": have["version"], "downloaded": downloaded, **javas}
         paper._tidy(server, marks)
         paper._save_marks(server, marks)
         report(f"Updated to Minecraft {version}. {os.path.basename(have['jar'])} is kept, so you can go back.")

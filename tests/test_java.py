@@ -84,6 +84,23 @@ class Versions(Case):
                 java.latest(25)
 
 
+class Choosing(Case):
+    def test_what_minecraft_needs(self):
+        for version, needed in (("1.12.2", 8), ("1.17.1", 16), ("1.20.4", 17), ("1.20.5", 21), ("1.21.11", 21), ("26.1", 25), ("26w14a", 0),
+                                (None, 0)):
+            self.assertEqual(java.needed_for(version), needed, version)
+
+    def test_the_closest_that_is_new_enough(self):
+        old, mid, new = self.make("old", "8.0.1+1"), self.make("mid", "21.0.1+1"), self.make("new", "25.0.1+1")
+        self.have = [new, mid]
+        self.on_path(old, new)
+        exe = lambda j: os.path.join(j.folder, "bin", "java.exe")  # noqa: E731
+        majors = {os.path.normcase(exe(j)): j.major for j in (old, mid, new)}
+        with mock.patch.object(minecraft_new, "java_major", lambda p: majors[os.path.normcase(p)]):
+            self.assertEqual([java.pick(n) for n in (8, 17, 21, 25, 26)], [exe(old), exe(mid), exe(mid), exe(new), None])
+            self.assertEqual([java.program(n).lower() for n in (0, 8, 21, 26)], [p.lower() for p in (exe(old), exe(old), exe(mid), exe(old))])
+
+
 class Installing(Case):
     def test_new(self):
         old = self.make("old", "21.0.11+10")

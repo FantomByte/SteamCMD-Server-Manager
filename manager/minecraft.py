@@ -190,6 +190,11 @@ class MinecraftServer(Server):
     def counted(self, snap):
         return snap.get("online") if snap["running"] and snap["state"] == "Running" else None
 
+    def environment(self):
+        """Makes sure the script finds a Java that's new enough for this server, if there's one on the PC."""
+        from . import java
+        return java.environment(self)
+
     # ---- stopping ----
     def stop(self):
         alerts.stopping(self.id)  # so it isn't taken for a crash

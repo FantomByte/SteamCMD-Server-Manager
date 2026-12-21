@@ -85,12 +85,16 @@ class JavaPage(W.QWidget):
             self.table.selectRow(self.found.index(chosen) if chosen in self.found else 0)
         self.table.blockSignals(False)
         need = self.needed
+        old = bool(self.running and need and (self.major or 0) < need)
+        other = old and any(j.major >= need for j in self.found)
         self.state.setText(
             "Java isn't installed, or Windows can't find it. Minecraft servers can't run without it." if not self.running else
+            f"Servers run on Java {self.major}. Ones that need a newer Java get the closest one below when the app starts or "
+            "updates them." if other else
             f"Servers run on Java {self.major}, and the newest Minecraft needs Java {need}." if need and (self.major or 0) < need else
             f"Servers run on Java {self.major}, which is new enough for every Minecraft version." if need else
             f"Servers run on Java {self.major}.")
-        self.state.setObjectName("warning" if not self.running or need and (self.major or 0) < need else "")
+        self.state.setObjectName("warning" if not self.running or old and not other else "")
         self.state.style().unpolish(self.state)
         self.state.style().polish(self.state)
         if self.problem:

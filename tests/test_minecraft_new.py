@@ -10,7 +10,7 @@ from unittest import mock
 
 from PyQt5 import QtWidgets as W
 
-from manager import art, backups, curseforge, minecraft, minecraft_new as mn, modpack, paper, servers, settings, ui
+from manager import art, backups, curseforge, java, minecraft, minecraft_new as mn, modpack, paper, servers, settings, ui
 
 APP = W.QApplication.instance() or W.QApplication([])
 JAR = b"PK fake server jar"
@@ -103,7 +103,9 @@ class Create(Base):
         with self.assertRaisesRegex(mn.CreateError, "needs Java 27 or newer, and servers on this PC run on Java 25"):
             self.vanilla(java=27)
         self.assertFalse(os.path.exists(self.folder))
-        with mock.patch.object(mn, "java_major", return_value=None), self.assertRaisesRegex(mn.CreateError, "isn't installed"):
+        with mock.patch.object(java, "pick", return_value=r"C:\J\java.exe"), mock.patch.object(mn, "java_major", return_value=8):
+            self.assertEqual((mn.check_java(8), mn.check_java(25)), ("java", r'"C:\J\java.exe"'))
+        with mock.patch.object(java, "pick", return_value=None), mock.patch.object(mn, "java_major", return_value=None), self.assertRaisesRegex(mn.CreateError, "isn't installed"):
             self.vanilla()
 
     def test_ports_clear_of_other_servers(self):

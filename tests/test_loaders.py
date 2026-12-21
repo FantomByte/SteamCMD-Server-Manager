@@ -37,7 +37,7 @@ class Case(unittest.TestCase):
         self.home, self.asked, self.checksum, self.fails = os.path.join(self.dir, "server"), [], hashlib.sha256(JAR).hexdigest(), False
         for target, name, value in ((settings, "PATH", os.path.join(self.dir, "settings.json")), (loaders, "_get", self.get),
                                     (loaders.subprocess, "run", self.install), (loaders.shutil, "which", lambda n: "java"),
-                                    (minecraft_new, "java_major", lambda: 25),
+                                    (minecraft_new, "java_major", lambda java=None: 25),
                                     (minecraft_new, "vanilla_versions", lambda: [("1.21.4", "u"), ("1.21.1", "u")]),
                                     (minecraft_new, "vanilla_download", lambda u: {"java": 21})):
             p = mock.patch.object(target, name, value)

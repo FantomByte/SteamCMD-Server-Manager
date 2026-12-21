@@ -263,7 +263,8 @@ def _install_loader(server, folder, report):
             raise PackError("The NeoForge download was damaged. Nothing was changed. Try again.")
         with open(jar, "wb") as f:
             f.write(data)
-    java = shutil.which("java")
+    from . import java as javas, loaders
+    java = javas.program(javas.needed_for(loaders.neoforge_minecraft(version)))
     if not java:
         raise PackError("Java isn't installed, or Windows can't find it. Install it under Settings, Java.")
     report(f"Installing NeoForge {version}. This takes a minute or two…")

@@ -150,6 +150,11 @@ folder's name has the old version in it. The servers that run on it are stopped 
 while another program is using that Java. If you have several versions, servers run on the one that's first on the PC's PATH.
 Updating doesn't change which, and **Use for servers** does.
 
+If that one is too old for a Minecraft server and a newer one is installed, the app uses the closest newer one, for that server
+only. Updating a vanilla or Paper server puts it in the start script. When the app starts a server, the script finds a Java that
+fits, without being changed. That doesn't work for a server that runs as a Windows service, or while the app runs as
+administrator: there, the start script or the PATH has to name the right Java.
+
 Services may only see a newly installed Java after Windows restarts. Java from other makers is shown, but not updated.
 Servers for old Minecraft versions, with mods especially, may not work on a newer Java than they were made for.
 
@@ -172,8 +177,8 @@ against its checksums. Updating stops the server, backs up its world, points the
 again. The old jar stays, so **Go back to the previous jar** undoes the last update. Only stable builds are offered.
 
 Moving to a newer Minecraft version is a separate choice on the tab, because it upgrades the world and plugins may need new
-versions too. The tab says when PaperMC has stopped supporting your version. The app checks that the start script's Java is
-new enough first.
+versions too. The tab says when PaperMC has stopped supporting your version. If the start script's Java is
+too old for it, the app has it run a newer one that's installed, and going back undoes that.
 
 ### Updating NeoForge, Fabric or Forge
 

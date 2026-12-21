@@ -8,7 +8,7 @@ from unittest import mock
 
 from PyQt5 import QtWidgets as W
 
-from manager import alerts, auto_update, minecraft_new, paper, settings, vanilla
+from manager import alerts, auto_update, java, minecraft_new, paper, settings, vanilla
 from tests.test_minecraft import Case
 from tests.test_paper import Response, jar as paper_jar
 
@@ -86,10 +86,16 @@ class Vanilla(Case):
             vanilla.update(self.s, "26.4.1", RELEASES[0][1], lambda _: None)  # already there and checked: not downloaded
         self.assertEqual(vanilla.installed(self.s)["version"], "26.4.1")
 
+    def test_update_changes_a_java_that_is_too_old(self):
+        with mock.patch.object(paper, "java_version", return_value=8), mock.patch.object(java, "pick", return_value=r"C:\Java 25\java.exe"), \
+                self.serve(self.new):
+            vanilla.update(self.s, "26.4.1", RELEASES[0][1], lambda _: None)
+        self.assertEqual(self.get("start.bat"), '"C:\\Java 25\\java.exe" -Xmx2048M -Xms2048M -jar minecraft_server.26.4.1.jar nogui\n')
+
     def test_nothing_changes_when_it_fails(self):
         with self.serve(b"tampered"), self.assertRaisesRegex(vanilla.ServerError, "checksum"):
             vanilla.update(self.s, "26.4.1", RELEASES[0][1], lambda _: None)
-        with mock.patch.object(paper, "java_version", return_value=21), \
+        with mock.patch.object(paper, "java_version", return_value=21), mock.patch.object(java, "pick", return_value=None), \
                 self.assertRaisesRegex(vanilla.VanillaError, "needs Java 25 or newer, but the start script runs Java 21"):
             vanilla.update(self.s, "26.4.1", RELEASES[0][1], lambda _: None)
         self.s.backup_first.side_effect = vanilla.ServerError("disk full")

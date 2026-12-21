@@ -3,7 +3,10 @@
 Servers run whichever java.exe is first on the PC's PATH. Temurin's installer uses a new folder for every version and puts
 itself first, which causes trouble: services only see a changed PATH after Windows restarts, start scripts can name the old
 folder, and updating Java 21 would put it before 25. So an update goes into the folder that version is already in, and the
-order of the PATH stays as it was."""
+order of the PATH stays as it was.
+
+The first one on the PATH can be too old for a server while a newer one is installed as well: Oracle's Java 8 puts itself
+first. So a server that needs more than the first one gets the closest of the others, just for itself."""
 import collections
 import ctypes
 import hashlib
@@ -19,7 +22,7 @@ import winreg
 
 import psutil
 
-from . import minecraft_new, services, steamcmd
+from . import minecraft_new, modrinth, paper, services, steamcmd, vanilla
 from .servers import ServerError
 
 API = "https://api.adoptium.net/v3"
@@ -105,6 +108,55 @@ def users(folder):
         if p.info["exe"] and _within(p.info["exe"], folder):
             out.append(p)
     return out
+
+
+# ---- which one a server needs ----
+def needed_for(minecraft):
+    """The Java version a Minecraft version needs, or 0 if it can't be told."""
+    n = paper.numbers(minecraft)
+    if not n:
+        return 0
+    return next((java for since, java in (((26,), 25), ((1, 20, 5), 21), ((1, 18), 17), ((1, 17), 16)) if n >= since), 8)
+
+
+def needed_by(server):
+    """The Java version a Minecraft server needs, or 0 if it can't be told."""
+    have = paper.installed(server) or vanilla.installed(server)
+    if have:
+        return paper.jar_java(have["jar"]) or needed_for(have["version"])
+    kind = modrinth.kind(server)
+    return needed_for(kind.minecraft) if kind else 0
+
+
+def pick(needed):
+    """The java.exe of the installed version closest to what's needed, and never older, or None. Close, because mods made
+    for one Java may not work on a much newer one. Temurin goes before others, as the app keeps it up to date in its place."""
+    found = [(j.major, 0, os.path.join(j.folder, "bin", "java.exe")) for j in installed()]
+    for folder in os.environ.get("PATH", "").split(";"):
+        path = os.path.join(folder.strip('"'), "java.exe")
+        if os.path.isabs(path) and os.path.isfile(path) and not any(os.path.normcase(path) == os.path.normcase(p) for _, _, p in found):
+            found.append((minecraft_new.java_major(path) or 0, 1, path))
+    fits = [f for f in found if f[0] and f[0] >= needed]
+    return min(fits, key=lambda f: f[:2])[2] if fits else None
+
+
+def program(needed):
+    """The java.exe for something that needs this version: the first one on the PATH, unless it's too old and there's
+    another. None if there's no Java at all."""
+    first_one = current()
+    major = minecraft_new.java_major(first_one) if first_one else None
+    if first_one and (not needed or major is None or major >= needed):
+        return first_one
+    return pick(needed) or first_one
+
+
+def environment(server):
+    """What to start a server's script with so that "java" in it is new enough, or None if it is already."""
+    needed = needed_by(server)
+    chosen = program(needed) if needed else None
+    if not chosen or chosen == current():
+        return None
+    return {**os.environ, "PATH": os.path.dirname(chosen) + ";" + os.environ.get("PATH", "")}
 
 
 # ---- what there is ----

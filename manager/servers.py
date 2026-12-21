@@ -337,6 +337,10 @@ class Server:
                     "or click App settings and choose or create another one.")
         return ""
 
+    def environment(self):
+        """The environment variables its start script gets, or None for the app's own."""
+        return None
+
     def start(self):
         if self.process():
             raise ServerError(f"{self.name} is already running.")
@@ -361,7 +365,7 @@ class Server:
             # Going through Explorer keeps the game server itself from running as administrator.
             subprocess.Popen(["explorer.exe", os.path.join(self.dir, self.d["start_script"])])
         elif self.script and not self.modded:
-            subprocess.Popen(["cmd.exe", "/c", self.script], cwd=self.dir,
+            subprocess.Popen(["cmd.exe", "/c", self.script], cwd=self.dir, env=self.environment(),
                              creationflags=subprocess.CREATE_NEW_CONSOLE)
         elif self.console:
             # It reads commands from its console, so it needs a real one.

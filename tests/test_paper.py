@@ -8,11 +8,14 @@ from unittest import mock
 
 from PyQt5 import QtWidgets as W
 
-from manager import alerts, auto_update, paper, settings
+from manager import alerts, auto_update, java, paper, settings
 from tests.test_minecraft import Case
 
 APP = W.QApplication.instance() or W.QApplication([])
 URL = "https://fill-data.papermc.io/v1/objects/{}/paper-{}-{}.jar"
+
+
+REAL_JAVA_VERSION = paper.java_version
 
 
 def jar(version, filler=b""):
@@ -148,10 +151,71 @@ class Paper(Case):
         self.assertIn("paper-26.2-112.jar", self.get("start.bat"))
 
     def test_needs_new_enough_java(self):
-        with mock.patch.object(paper, "java_version", return_value=21), \
+        with mock.patch.object(paper, "java_version", return_value=21), mock.patch.object(java, "pick", return_value=None), \
                 self.assertRaisesRegex(paper.PaperError, "needs Java 25 or newer, but the start script runs Java 21"):
             paper.update(self.s, self.b, lambda _: None)
         self.assertEqual(os.listdir(self.top).count("paper-26.2-135.jar"), 0)
+
+    def javas(self, **found):
+        """Javas on the PC, by the name of their folder. The first is the one on the PATH."""
+        paths = {n: self.put(os.path.join(n, "bin", "java.exe"), "", os.path.join(self.dir, "Program Files")) for n in found}
+        majors = {os.path.normcase(paths[n]): major for n, major in found.items()}
+        temurin = [java.Java("JDK", major, (major, 0, 0, 0, 0), os.path.dirname(os.path.dirname(paths[n]))) for n, major in found.items()]
+        first = next(iter(paths.values()))
+        env = mock.patch.dict(os.environ, {"PATH": os.path.dirname(first)})
+        env.start()
+        self.addCleanup(env.stop)
+
+        def run(args, **_):
+            major = majors[os.path.normcase(args[0])]
+            return mock.Mock(stdout=b"", stderr=f'openjdk version "{"1.8.0_511" if major == 8 else major}"'.encode())
+        for where, name, value in ((java, "installed", lambda: temurin[1:]), (paper.shutil, "which", lambda n: first),
+                                   (paper.subprocess, "run", run), (paper, "java_version", REAL_JAVA_VERSION)):
+            p = mock.patch.object(where, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        return paths
+
+    def test_a_script_on_an_old_java_gets_one_that_is_installed(self):
+        found, lines = self.javas(old=8, middle=21, new=25, newest=26), []
+        with self.serve(self.new):
+            paper.update(self.s, self.b, lines.append)
+        self.assertEqual(self.get("start.bat"), f'"{found["new"]}" -Xmx2048M -Xms2048M -jar paper-26.2-135.jar nogui\r\npause\r\n')
+        self.assertTrue(any(found["new"] in x for x in lines))
+        self.assertEqual(paper.java_version(self.s), 25)
+
+    def test_going_back(self):
+        found = self.javas(old=21, new=25)
+        for needed, runs in ((21, "java"), (25, f'"{found["new"]}"')):  # what it was, unless that was never enough
+            self.put("start.bat", "@java -Xmx2G -jar paper-26.2-112.jar nogui\n")
+            with self.serve(self.new):
+                paper.update(self.s, self.b, lambda _: None)
+            with mock.patch.object(java, "needed_for", return_value=needed):
+                paper.go_back(self.s, lambda _: None)
+            self.assertEqual(self.get("start.bat"), f"@{runs} -Xmx2G -jar paper-26.2-112.jar nogui\n")
+        self.assertNotIn("java", paper._marks(self.s))
+
+    def test_a_script_the_app_cannot_change(self):
+        found = self.javas(old=8, new=25)
+        self.put("start.bat", 'set J=java\n"%J%" -jar paper-26.2-112.jar nogui\n')
+        with self.assertRaisesRegex(paper.PaperError, "can't change") as e:
+            paper.update(self.s, self.b, lambda _: None)
+        self.assertIn(found["new"], str(e.exception))
+        self.assertFalse(self.there("paper-26.2-135.jar"))
+
+    def test_reads_the_java_a_script_names(self):
+        found = self.javas(old=8, new=25)
+        for line, major in ((f'"{found["new"]}" -jar paper-26.2-112.jar', 25), (f'call "{found["new"][:-4]}" -Xmx2G -jar paper-26.2-112.jar', 25),
+                            ("java -jar paper-26.2-112.jar", 8), ("java @user_jvm_args.txt @libraries/x/win_args.txt", 8)):
+            self.put("start.bat", f"@echo off\n{line} nogui\n")
+            self.assertEqual(paper.java_version(self.s), major, line)
+
+    def test_starting_gives_the_script_a_java_that_fits(self):
+        found = self.javas(old=8, middle=21, new=25)
+        env = self.s.environment()  # Minecraft 26.2
+        self.assertTrue(env["PATH"].startswith(os.path.dirname(found["new"]) + ";"))
+        self.put("start.bat", "java -jar other.jar\n")
+        self.assertIsNone(self.s.environment())  # nothing known about it
 
     def test_scheduled_updates_stay_on_the_same_version(self):
         for where, name, value in ((auto_update, "HISTORY", os.path.join(self.dir, "history.txt")),
