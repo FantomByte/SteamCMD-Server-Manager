@@ -1,5 +1,6 @@
 """The Backups and restarts page: how world backups are made and kept, and restarting servers on a schedule."""
 import os
+import shutil
 
 from PyQt5 import QtCore, QtWidgets as W
 
@@ -34,6 +35,12 @@ class SchedulePage(W.QWidget):
         self.keep.setMaximumWidth(140)
         self.every = W.QSpinBox(minimum=0, maximum=168, suffix=" hours", specialValueText="Never")
         self.every.setMaximumWidth(140)
+        place = W.QHBoxLayout()
+        self.folder = W.QLineEdit(placeholderText=backups.ROOT)
+        self.folder.setToolTip("Each server's backups go in a folder of their own in here.")
+        place.addWidget(self.folder, 1)
+        place.addWidget(W.QPushButton("Browse…", clicked=self.browse_folder))
+        place.addWidget(W.QPushButton("Usual place", clicked=self.folder.clear))
         row = W.QHBoxLayout()
         self.copy_to = W.QLineEdit(placeholderText="Optional: another drive or a network share")
         row.addWidget(self.copy_to, 1)
@@ -41,6 +48,7 @@ class SchedulePage(W.QWidget):
         self.backups_b = W.QPushButton("Save", objectName="primary", clicked=self.save_backups)
         form.addRow("", W.QLabel("The worlds are always backed up before an update of a game, its mods or its modpack. If "
                                  "that fails, the server isn't updated.", objectName="muted", wordWrap=True))
+        form.addRow("Keep backups in", place)
         form.addRow("Keep the newest", self.keep)
         form.addRow("Back up running servers every", self.every)
         form.addRow("Also copy each backup to", row)
@@ -51,7 +59,7 @@ class SchedulePage(W.QWidget):
         save_row.addWidget(self.backups_b)
         save_row.addStretch(1)
         form.addRow("", save_row)
-        for signal in (self.keep.valueChanged, self.every.valueChanged, self.copy_to.textChanged):
+        for signal in (self.folder.textChanged, self.keep.valueChanged, self.every.valueChanged, self.copy_to.textChanged):
             signal.connect(lambda _: self.buttons())
         return box
 
@@ -60,15 +68,59 @@ class SchedulePage(W.QWidget):
         if folder:
             self.copy_to.setText(os.path.normpath(folder))
 
+    def browse_folder(self):
+        folder = W.QFileDialog.getExistingDirectory(self, "Where to keep backups", self.folder.text() or backups.root())
+        if folder:
+            self.folder.setText(os.path.normpath(folder))
+
     def backup_plan(self):
+        folder = self.folder.text().strip()
+        if folder and os.path.normcase(os.path.normpath(folder)) == os.path.normcase(backups.ROOT):
+            folder = ""
         return {"keep": self.keep.value(), "every_hours": self.every.value(),
-                "copy_to": self.copy_to.text().strip()}
+                "copy_to": self.copy_to.text().strip(), "folder": folder}
+
+    def ask_to_move(self, old, new):
+        """None to cancel, else whether to move the backups from the old backup folder to the new one."""
+        count, size = backups.size_of(old)
+        if not count or not os.path.isdir(new):
+            return False
+        text = (f"There are {count} backups ({size / 2 ** 30:.1f} GB) in {old}.\n\nMove them to {new}? Each server's "
+                "backups go in a folder of their own there. If you leave them where they are, the app won't list them "
+                "any more, but they aren't deleted.")
+        try:
+            free = shutil.disk_usage(new).free
+        except OSError:
+            free = None
+        other_drive = os.path.splitdrive(os.path.abspath(old))[0].lower() != os.path.splitdrive(os.path.abspath(new))[0].lower()
+        if other_drive and free is not None and free < size + 2 ** 30:
+            text += f"\n\nThere's only {free / 2 ** 30:.1f} GB free there, which isn't enough to move them."
+        box = W.QMessageBox(W.QMessageBox.Question, "Move the existing backups?", text, parent=self)
+        move = box.addButton("Move them", W.QMessageBox.AcceptRole)
+        leave = box.addButton("Leave them", W.QMessageBox.DestructiveRole)
+        box.setDefaultButton(box.addButton("Cancel", W.QMessageBox.RejectRole))
+        if other_drive and free is not None and free < size + 2 ** 30:
+            move.setEnabled(False)
+        box.exec_()
+        return True if box.clickedButton() is move else False if box.clickedButton() is leave else None
 
     def save_backups(self):
         new, old = self.backup_plan(), backups.plan()
-        self.win.run_job("Saving backup settings", lambda _: status.changing(lambda: backups.save_plan(new),
-                                                                                 lambda: settings.put("world_backups", old)),
-                         done=self.fill)
+        old_root, new_root = backups.root(), new["folder"] or backups.ROOT
+        moving = False
+        if os.path.normcase(os.path.abspath(old_root)) != os.path.normcase(os.path.abspath(new_root)):
+            moving = self.ask_to_move(old_root, new_root)
+            if moving is None:
+                return
+
+        def work(report):
+            status.changing(lambda: backups.save_plan(new), lambda: settings.put("world_backups", old))
+            if moving:
+                count = backups.move_all(old_root, new_root, report)
+                report(f"Moved {count} backups to {new_root}.")
+        self.win.run_job("Saving backup settings" if not moving else "Moving the backups", work,
+                         lambda m: self.win.statusBar().showMessage(m),
+                         done=self.fill, failed=self.fill)
 
     # ---- restarts ----
     def _restarts(self):
@@ -132,6 +184,7 @@ class SchedulePage(W.QWidget):
         self.keep.setValue(int(b["keep"]))
         self.every.setValue(int(b["every_hours"]))
         self.copy_to.setText(b["copy_to"])
+        self.folder.setText(b["folder"])
         r = restarts.schedule()
         self.on.setChecked(bool(r["on"]))
         self.day.setCurrentIndex(max(0, self.day.findData(r["day"])))

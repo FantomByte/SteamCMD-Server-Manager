@@ -152,12 +152,15 @@ The **Backups and restarts** page sets:
 
 - **Backups before updates** always happen, before updates of a game, its mods or its modpack, by hand or on a schedule.
   If the backup fails, the server isn't updated. A server that hasn't made a world yet has nothing to back up.
+- **Where to keep backups.** Each server's backups go in a folder of their own in there. When you choose another folder,
+  the app offers to move the backups you have to it, and says if there isn't enough room. Backups you leave behind stay
+  where they are, but aren't listed any more.
 - **How many to keep** of each server. Older ones are deleted.
 - **Every few hours** for running servers. This is done by the same background task as the Uptime Kuma page, so it also
   happens while the app is closed.
 - **A second copy**, such as another drive or a network share.
 
-Backups are in `world-backups` next to your server list, one zip per backup. Each zip has a `backup.json` that says where
+Unless you choose another folder, backups are in `world-backups` next to your server list, one zip per backup. Each zip has a `backup.json` that says where
 its folders came from.
 
 ## Scheduled restarts

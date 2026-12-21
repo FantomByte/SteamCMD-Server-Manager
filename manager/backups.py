@@ -1,5 +1,6 @@
 """Backups of servers' worlds: before updates, at scheduled restarts, every few hours, or by hand. Each backup is a zip in
-world-backups next to the server list, and can be copied to another folder too, such as another drive or a network share.
+the backup folder, in a folder of its own for each server. That's world-backups next to the server list unless another
+folder is chosen. Each backup can be copied to another folder too, such as another drive or a network share.
 
 Where a game keeps its worlds comes from its definition's "saves". Someone can choose other folders for a server, which
 is kept in its entry in settings.json as "backup_folders"."""
@@ -14,7 +15,7 @@ import zipfile
 from . import paths, settings
 
 ROOT = os.path.join(paths.DATA, "world-backups")
-DEFAULT = {"keep": 10, "every_hours": 0, "copy_to": ""}
+DEFAULT = {"keep": 10, "every_hours": 0, "copy_to": "", "folder": ""}
 MANIFEST = "backup.json"
 SAVE_WAIT = 5  # seconds for a server to write its world after being asked to save
 
@@ -28,10 +29,110 @@ def plan():
     return {**DEFAULT, **(saved if isinstance(saved, dict) else {})}
 
 
+def root():
+    """The backup folder: the one chosen, or world-backups next to the server list."""
+    return plan()["folder"] or ROOT
+
+
+def _same(a, b):
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def _within(path, folder):
+    path, folder = (os.path.normcase(os.path.abspath(p)) for p in (path, folder))
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+
+
 def save_plan(new):
     if new["copy_to"] and not os.path.isdir(new["copy_to"]):
         raise BackupError(f"The folder {new['copy_to']} isn't there. Choose a folder that exists, or leave it empty.")
-    settings.put("world_backups", {**plan(), **new, "keep": max(1, int(new.get("keep", 10)))})
+    folder = (new.get("folder") or "").strip()
+    if folder:
+        if not os.path.isabs(folder):
+            raise BackupError("Choose the backup folder with its full path, such as D:\\Backups.")
+        if _same(folder, ROOT):
+            folder = ""  # the usual place
+        elif not os.path.isdir(folder):
+            raise BackupError(f"The folder {folder} isn't there. Choose a folder that exists, or leave it empty for the "
+                              "usual place.")
+    if folder and new["copy_to"] and (_within(folder, new["copy_to"]) or _within(new["copy_to"], folder)):
+        raise BackupError("The backup folder and the folder backups are copied to have to be apart.")
+    settings.put("world_backups", {**plan(), **new, "folder": folder, "keep": max(1, int(new.get("keep", 10)))})
+
+
+# ---- moving them ----
+def _server_folders(top):
+    try:
+        return sorted(n for n in os.listdir(top) if os.path.isdir(os.path.join(top, n)))
+    except OSError:
+        return []
+
+
+def waiting(top):
+    """[(server folder, [backup paths])] for the backups in a backup folder."""
+    out = []
+    for name in _server_folders(top):
+        found = [b["path"] for b in listing(os.path.join(top, name))]
+        if found:
+            out.append((name, found))
+    return out
+
+
+def size_of(top):
+    """(how many backups, how many bytes) there are in a backup folder."""
+    count = size = 0
+    for _, paths_ in waiting(top):
+        for p in paths_:
+            count += 1
+            try:
+                size += os.path.getsize(p)
+            except OSError:
+                pass
+    return count, size
+
+
+def move_all(old, new, report=lambda _: None):
+    """Moves every backup from one backup folder to another, each server's into its own folder there. A file is only
+    removed from the old place once its copy is complete. Returns the number moved. Raises BackupError, after moving all
+    it could, if some couldn't be moved: they're still in the old place."""
+    if _same(old, new):
+        return 0
+    if _within(new, old) or _within(old, new):
+        raise BackupError("The new backup folder can't be inside the old one, or the other way round.")
+    todo = waiting(old)
+    total, moved, failed = sum(len(p) for _, p in todo), 0, []
+    for name, found in todo:
+        target = os.path.join(new, name)
+        for source in found:
+            to = os.path.join(target, os.path.basename(source))
+            try:
+                os.makedirs(target, exist_ok=True)
+                if os.path.exists(to):
+                    if os.path.getsize(to) != os.path.getsize(source):
+                        raise OSError(f"a different {os.path.basename(to)} is already in {target}")
+                else:
+                    try:
+                        os.replace(source, to)  # instant on the same drive
+                    except OSError:
+                        part = to + ".moving"
+                        shutil.copy2(source, part)
+                        os.replace(part, to)
+                if os.path.exists(source):
+                    os.remove(source)
+                moved += 1
+                report(f"Moved {moved} of {total}: {name}\\{os.path.basename(source)}")
+            except OSError as e:
+                if os.path.exists(to + ".moving"):
+                    os.remove(to + ".moving")
+                failed.append(f"{name}\\{os.path.basename(source)}: {getattr(e, 'strerror', None) or e}")
+        try:
+            os.rmdir(os.path.join(old, name))  # only if nothing else is in it
+        except OSError:
+            pass
+    if failed:
+        raise BackupError(f"{len(failed)} of {total} backups couldn't be moved, so they're still in {old}: "
+                          + "; ".join(failed[:5]))
+    return moved
 
 
 # ---- which folders ----
@@ -75,8 +176,8 @@ def missing(server):
 
 
 # ---- making them ----
-def folder_of(server, root=None):
-    return os.path.join(root or ROOT, re.sub(r'[\\/:*?"<>|]', "_", server.id))
+def folder_of(server, top=None):
+    return os.path.join(top or root(), re.sub(r'[\\/:*?"<>|]', "_", server.id))
 
 
 def ask_to_save(server):

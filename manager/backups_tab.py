@@ -59,9 +59,8 @@ class BackupsTab(W.QWidget):
         self.out = W.QPlainTextEdit(readOnly=True, objectName="mono", maximumHeight=90)
         self.out.hide()
         col.addWidget(self.out)
-        col.addWidget(W.QLabel("Kept in world-backups next to your server list. They're also made before every update. How many "
-                               "are kept, backups every few hours, and a second copy elsewhere are set on the Backups and "
-                               "restarts page.",
+        col.addWidget(W.QLabel("They're also made before every update. Where they're kept, how many are kept, backups every "
+                               "few hours, and a second copy elsewhere are set on the Backups and restarts page.",
                                objectName="muted", wordWrap=True))
         self.refresh()
 
