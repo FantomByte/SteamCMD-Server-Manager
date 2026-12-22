@@ -252,6 +252,19 @@ If a server hasn't been updated for a long time, Steam may no longer have the de
 app then has it compare the files themselves instead. Don't delete a server's folder to get past this, as many games keep
 their worlds in it.
 
+### Cancelling
+
+While an update, a backup or a download runs, there's a **Cancel** button for it at the bottom of the window. That includes
+scheduled updates and other work in the background. It stops at the next point where that's safe:
+
+- **During the backup or the download** nothing has changed yet. The server is started again if it was running, and an
+  unfinished backup is deleted. SteamCMD keeps what it has downloaded for next time.
+- **Once the server's files are being replaced** it's too late, and the update is finished. If SteamCMD was ended just as it
+  began, the server is left stopped and the app says so. Update it again before starting it.
+- Putting a version back after a failed update is always finished.
+
+A cancelled scheduled update is tried again at its next time.
+
 ### Checking that a server works after its update
 
 With **See whether each server works after its update** ticked, which it is unless you turn it off, a scheduled update is
@@ -300,6 +313,14 @@ The **Backups and restarts** page sets:
 - **Every few hours** for running servers. This is done by the same background task as the Uptime Kuma page, so it also
   happens while the app is closed.
 - **A second copy**, such as another drive or a network share.
+
+Before a backup the app works out how much room it needs, on the drive it goes to and the one with the second copy:
+
+- **If it wouldn't fit**, or would leave less than 0.5 GB, it isn't made, and an update that needed it doesn't start.
+- **If it would leave the drive low**, below the limit on the Alerts page (20 GB unless you change it), **Back up now** asks
+  first. Backups on a schedule are still made.
+
+Both send [an alert](#alerts), once until the drive has room again. The bottom of the window also shows which drives are low.
 
 Each new backup, and its second copy, is read back in full before older ones are deleted. One that's damaged is thrown away
 and counts as failed, so the server isn't updated and an alert is sent if it was made on a schedule. **Check all** on the
@@ -426,13 +447,24 @@ servers. The bot can't do anything else. Its token is kept in `secrets`, not enc
 - Java or a server's NeoForge, Fabric or Forge has a new version, once for each,
 - a server is restarted automatically over memory or because it hangs, or that didn't help,
 - a server is stopped because nobody plays, or a friend starts one, or
-- a drive with servers or backups on it has less than 20 GB free. You can change the limit. It's sent once, until the drive
-  has room again.
+- a drive with servers or backups on it has less than 20 GB free, or has no room for a backup. You can change the limit. It's
+  sent once, until the drive has room again.
 
 Click **Send a test** to check the address. Crashes are noticed by the background task that also runs the Uptime Kuma page,
 so this works while the app is closed and when nobody is signed in. A server stopped from the app, by its schedule, or by
 stopping its service isn't taken for a crash. One whose window you close yourself is. The address is kept in
 `settings.json`: treat it like a password.
+
+## Windows services and their account
+
+On a server's **Service** tab you can have it run as a Windows service through NSSM. Under **Runs as**, choose **Local System**
+or **A Windows account**, such as your own. An account needs its password: the one for signing in to Windows, not a PIN. The app
+checks it, allows the account to run services, and hands it to Windows, which keeps it. The app doesn't save it. When the
+password changes, enter the new one with **Change account…**, or the service won't start.
+
+**Change account…** also works for services you have already, once they're stopped. Some games, such as Valheim, keep their
+worlds in the account's own folder unless told otherwise. After a change they start with none, so the app shows both folders for you to
+copy the worlds over. Check the folder on the Backups tab as well.
 
 ## Console
 

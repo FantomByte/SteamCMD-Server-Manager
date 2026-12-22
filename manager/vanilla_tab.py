@@ -105,7 +105,7 @@ class VanillaTab(W.QWidget):
 
     def run(self, title, work):
         self.out.clear()
-        self.win.run_job(title, work, self.show_line, done=self.check, failed=self.refresh)
+        self.win.run_job(title, work, self.show_line, done=self.check, failed=self.refresh, can_cancel=True)
 
     def show_line(self, line):
         if not line.startswith("\r"):

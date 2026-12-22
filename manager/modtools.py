@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 import zipfile
 
-from . import other, services, ue4ss, updates
+from . import cancel, other, services, ue4ss, updates
 from .configs import atomic_write
 
 Error, Release = ue4ss.Ue4ssError, updates.Release
@@ -43,7 +43,7 @@ def download(release, report, name):
     report(f"Downloading {name} {release.version}…")
     try:
         with updates._open(release.url) as r:
-            data = r.read(LIMIT + 1)
+            data = cancel.read(r, LIMIT + 1)
     except OSError as e:
         raise Error(f"The download didn't finish: {getattr(e, 'reason', None) or e}")
     if len(data) > LIMIT or release.sha256 and hashlib.sha256(data).hexdigest() != release.sha256:

@@ -4,7 +4,7 @@ import os
 
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 
-from . import configs, curseforge, deploy, loaders, minecraft_new, other, services, settings, steamcmd
+from . import cancel, configs, curseforge, deploy, loaders, minecraft_new, other, services, settings, steamcmd
 from .servers import ServerError
 
 OTHER, MINECRAFT = "other", "minecraft"
@@ -191,7 +191,7 @@ class ServerDialog(W.QDialog):
 class AddPage(W.QWidget):
     def __init__(self, window):
         super().__init__(objectName="page")
-        self.win, self.found, self.ok, self.stopped = window, [], False, False
+        self.win, self.found, self.ok, self.own = window, [], False, None
         outer = W.QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         area = W.QScrollArea(widgetResizable=True, frameShape=W.QFrame.NoFrame)  # a Minecraft server has many rows
@@ -418,7 +418,6 @@ class AddPage(W.QWidget):
         result, memory, agreed = [], self.memory.value(), self.eula.isChecked()
         self.out.clear()
         self.progress.setText("Starting…")
-        self.stopped = False
         servers = list(self.win.servers)
 
         def work(report):
@@ -644,17 +643,15 @@ class AddPage(W.QWidget):
         result = []
         self.out.clear()
         self.progress.setText("Starting…")
-        self.stopped = False
 
         def work(report):
             try:
                 result.append(deploy.install(game, entry, branch, report))
-            except (ServerError, steamcmd.SteamCmdError):
-                if self.stopped:
-                    raise ServerError("The download was stopped. To carry on later, install it to the same folder again.")
-                raise
+            except cancel.Cancelled:
+                raise cancel.Cancelled("The download was stopped. To carry on later, install it to the same folder again.")
         self.win.run_job(f"Installing {entry['name']}", work, self.show_line,
-                         done=lambda: self.installed(result[0]), background=True)
+                         done=lambda: self.installed(result[0]), background=True, failed=lambda: None, can_cancel=True)
+        self.own = self.win.download
 
     def installed(self, entry):
         if entry["id"] in self.win.pages:  # another one was added during the download
@@ -682,8 +679,8 @@ class AddPage(W.QWidget):
             self.out.appendPlainText(text)
 
     def cancel(self):
-        self.stopped = True
-        steamcmd.cancel()
+        if self.win.download and self.win.download.token:
+            self.win.download.token.ask()
 
     def refresh(self):
         busy, loading = bool(self.win.job), bool(self.win.download)
@@ -701,7 +698,7 @@ class AddPage(W.QWidget):
             self.kind.currentData() == "curseforge" and bool(self.pack.text().strip()) or
             self.kind.currentData() != "curseforge" and self.mc_version.count() > 0)))
         self.progress.setVisible(loading)
-        self.cancel_b.setVisible(loading and bool((self.current_game() or {}).get("steam_app_id")))
+        self.cancel_b.setVisible(loading and self.win.download is self.own and bool(self.own.token))
 
 
 def pick_nssm(win):

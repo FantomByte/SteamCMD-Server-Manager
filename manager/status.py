@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 from xml.sax.saxutils import escape
 
-from . import alerts, auto_update, backups, cloud, disks, history, news, paths, services, settings
+from . import alerts, auto_update, backups, cancel, cloud, disks, history, news, paths, services, settings
 from .servers import load_games, load_servers
 
 DEFAULT = {"on": False, "port": 8765, "network": False, "from": ""}
@@ -180,7 +180,8 @@ def serve():
         except Exception:
             pass  # the answer gets too old, and then says so
         if mine[2]["every_hours"] and not backing_up.is_set():
-            due = [s for s in watcher.servers if (watcher.found.get(s.id) or {}).get("up") and backups.due(s)]
+            due = [s for s in watcher.servers if (watcher.found.get(s.id) or {}).get("up") and backups.due(s)
+                   and time.time() >= _left_alone.get(s.id, 0)]
             if due:
                 backing_up.set()
                 threading.Thread(target=_back_up, args=(due, backing_up), daemon=True).start()
@@ -238,15 +239,23 @@ def _look_at_disks(servers, done):
         done.clear()
 
 
+_left_alone = {}  # {server id: when its backups go on}, after one was cancelled
+
+
 def _back_up(servers, done):
     """The every-few-hours backups, one server after the other."""
     try:
         for s in servers:
             try:
-                backups.make(s, "every few hours")
+                with cancel.shared(f"Backing up {s.name}"):
+                    backups.make(s, "every few hours")
+            except cancel.Cancelled as e:
+                auto_update.record(f"{s.name}: {e}")
+                _left_alone[s.id] = time.time() + backups.plan()["every_hours"] * 3600  # or it would start again at once
             except Exception as e:
                 auto_update.record(f"{s.name}: not backed up. {e}")
-                alerts.send("failed", f"{s.name}: backup failed", f"{s.name} couldn't be backed up. {e}")
+                if not getattr(e, "told", False):  # then the alert about the full drive said so
+                    alerts.send("failed", f"{s.name}: backup failed", f"{s.name} couldn't be backed up. {e}")
     finally:
         done.clear()
 

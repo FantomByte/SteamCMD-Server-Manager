@@ -55,6 +55,21 @@ def _said():
         return set()
 
 
+def remember(said):
+    try:
+        with open(SAID, "w", encoding="utf-8") as f:
+            json.dump(sorted(said), f)
+    except OSError:
+        pass
+
+
+def low(servers, space=free):
+    """[(drive, bytes free)] of this PC's drives that are below the limit. Shown in the window, with or without alerts."""
+    limit = alerts.plan()["disk_gb"] * GB
+    found = [(d, space(d)) for d in sorted(drives(servers, network=False))]
+    return [(d, left) for d, left in found if left is not None and left < limit]
+
+
 def look(servers, send=alerts.send, space=free):
     """Sends an alert for each drive that has fallen below the limit: once, until it has room again."""
     limit = alerts.plan()["disk_gb"] * GB
@@ -71,8 +86,4 @@ def look(servers, send=alerts.send, space=free):
                     f"when it's full. On it: {names}."):
                 said = said | {drive}  # one that didn't arrive is tried again
     if said != before:
-        try:
-            with open(SAID, "w", encoding="utf-8") as f:
-                json.dump(sorted(said), f)
-        except OSError:
-            pass
+        remember(said)

@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-from . import __version__
+from . import __version__, cancel
 from .configs import atomic_write
 from .servers import ServerError
 
@@ -269,6 +269,7 @@ def download(build, folder, report=lambda _: None):
         with urllib.request.urlopen(request, timeout=60) as r, open(part, "wb") as f:
             _check_address(r.geturl())
             while True:
+                cancel.check()
                 chunk = r.read(1 << 20)
                 if not chunk:
                     break
@@ -372,6 +373,7 @@ def update(server, build, report):
         raise PaperError("That build isn't newer than the one installed.")
     info = about(build.version)
     java = java_for(server, have["jar"], info["java"], f"Paper {build.version}", PaperError)
+    server.check_room()
     new = download(build, server.dir, report)
 
     def work():

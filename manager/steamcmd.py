@@ -11,12 +11,11 @@ import zipfile
 
 import psutil
 
-from . import settings
+from . import cancel, settings
 
 DOWNLOAD = "https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip"
 VERSIONS = "https://client-update.steamstatic.com/steam_cmd_"  # + win32 or win64
 MAX_DOWNLOAD = 50 * 2 ** 20
-_running = None  # the SteamCMD this app started
 _lock = threading.RLock()  # held while this app uses SteamCMD, so a quick check and an update take turns
 
 
@@ -68,7 +67,7 @@ def fetch(url, limit, site="Valve's download server"):
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     try:
         with urllib.request.urlopen(request, timeout=15) as r:
-            data = r.read(limit + 1)
+            data = cancel.read(r, limit + 1)
     except OSError as e:
         raise SteamCmdError(f"Couldn't reach {site}: {getattr(e, 'reason', e)}")
     if len(data) > limit:
@@ -97,9 +96,8 @@ def run(exe, args, report, progress=None):
 
 
 def _run(exe, args, report, progress):
-    global _running
     check_free()
-    _running = p = subprocess.Popen([exe] + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+    p = subprocess.Popen([exe] + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                          cwd=os.path.dirname(exe), creationflags=subprocess.CREATE_NO_WINDOW, text=True,
                          encoding="utf-8", errors="replace")
     done = threading.Event()
@@ -110,15 +108,25 @@ def _run(exe, args, report, progress):
                 progress(psutil.Process(p.pid).io_counters().write_bytes)
             except psutil.Error:
                 return
+    ended = []
+
+    def end():
+        ended.append(True)
+        cancel.end_tree(p.pid)
     if progress:
         threading.Thread(target=watch, daemon=True).start()
-    for line in p.stdout:
-        line = re.sub(r"\x1b\[[0-9;]*m", "", line).rstrip()
-        if line:
-            report(line)
-    done.set()
-    _running = None
-    return p.wait()
+    try:
+        with cancel.stopping(end):
+            for line in p.stdout:
+                line = re.sub(r"\x1b\[[0-9;]*m", "", line).rstrip()
+                if line:
+                    report(line)
+            code = p.wait()
+    finally:
+        done.set()
+    if ended:
+        raise cancel.Cancelled
+    return code
 
 
 def _read_vdf(text):
@@ -177,13 +185,6 @@ def latest_builds(exe, apps):
     if not out:
         raise SteamCmdError("Steam didn't say which builds are the latest. Try again later.")
     return out
-
-
-def cancel():
-    """Ends the SteamCMD this app started. It carries on where it left off next time."""
-    p = _running
-    if p:
-        p.terminate()
 
 
 def update(exe, report):

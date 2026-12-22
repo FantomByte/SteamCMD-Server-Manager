@@ -194,7 +194,7 @@ class UpdatesPage(W.QWidget):
         self.win.show_page(self)
         self.out.clear()
         self.win.run_job("Updating games", lambda report: auto_update.update_all(servers, dict(self.latest), report),
-                         self.out.appendPlainText, done=self.show_history)
+                         self.out.appendPlainText, done=self.show_history, can_cancel=True)
 
     # ---- schedule ----
     def set_auto(self, on):

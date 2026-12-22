@@ -13,7 +13,7 @@ import shutil
 import urllib.error
 import zipfile
 
-from . import updates
+from . import cancel, updates
 from .configs import atomic_write
 
 NAME, LOADER, OFF = "ue4ss", "dwmapi.dll", "dwmapi.dll.off"
@@ -89,7 +89,7 @@ def _download(release, report):
     report(f"Downloading UE4SS {release.version}…")
     try:
         with updates._open(release.url) as r:
-            data = r.read(LIMIT + 1)
+            data = cancel.read(r, LIMIT + 1)
     except OSError as e:
         raise Ue4ssError(f"The download didn't finish: {getattr(e, 'reason', None) or e}")
     if hashlib.sha256(data).hexdigest() != release.sha256:

@@ -19,7 +19,7 @@ import time
 import urllib.request
 import zipfile
 
-from . import alerts, backups, minecraft_new, paths, settings
+from . import alerts, backups, cancel, minecraft_new, paths, settings
 from .servers import ServerError
 
 KINDS = [("b2", "Backblaze B2"), ("s3", "S3-compatible storage"), ("onedrive", "OneDrive"), ("dropbox", "Dropbox")]
@@ -175,16 +175,20 @@ def _run(args, config=None, text=None, timeout=None, report=None):
     reader, timer = threading.Thread(target=listen, daemon=True), threading.Timer(timeout or 24 * 3600, end)
     reader.start()
     timer.start()
+    ended = []
     try:
-        if text is not None:
-            try:
-                p.stdin.write(text)
-                p.stdin.close()
-            except OSError:
-                pass  # it ended already, and says why
-        out = p.stdout.read()
-        code = p.wait()
-        reader.join(5)
+        with cancel.stopping(lambda: (ended.append(True), p.kill())):
+            if text is not None:
+                try:
+                    p.stdin.write(text)
+                    p.stdin.close()
+                except OSError:
+                    pass  # it ended already, and says why
+            out = p.stdout.read()
+            code = p.wait()
+            reader.join(5)
+        if ended:
+            raise cancel.Cancelled
     finally:
         timer.cancel()
         with _lock:
@@ -463,9 +467,15 @@ def look(servers, report=lambda _: None, now=None, all_=False):
             backup = found[0] if all_ and found and found[0]["made"].isoformat() != mine.get("made") else None if all_ else due(s, now)
             if not backup:
                 continue
+            here = cancel.current()
             try:
-                send(s, backup, report)
+                with cancel.shared(f"Sending {s.name}'s backup to the cloud"):
+                    send(s, backup, report)
                 sent += 1
+            except cancel.Cancelled:
+                if here:
+                    raise cancel.Cancelled("The upload was cancelled. The backup is still on this PC.")
+                _note(s.id, again=time.time() + plan()["hours"] * 3600)  # not straight away again
             except Stopped:
                 report("Stopped. It's sent the next time.")
                 return problems

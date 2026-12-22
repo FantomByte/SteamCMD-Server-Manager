@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 import zipfile
 
-from . import minecraft_new, modrinth, paper
+from . import cancel, minecraft_new, modrinth, paper
 from .configs import atomic_write
 from .servers import ServerError
 
@@ -42,7 +42,7 @@ def _get(url, limit=16 * 2 ** 20):
     site = url.split("/")[2]
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": minecraft_new.AGENT}), timeout=60) as r:
-            data = r.read(limit + 1)
+            data = cancel.read(r, limit + 1)
     except urllib.error.HTTPError as e:
         raise LoaderError(f"{site} answered with error {e.code}. Try again later.")
     except OSError as e:
@@ -178,7 +178,7 @@ def install(loader, minecraft, version, folder, report):
                else ["--installServer", folder])
         report(f"Installing {name} {version}. This takes a minute or two…")
         try:
-            r = subprocess.run([java, "-jar", jar, *how], cwd=work, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            r = cancel.run([java, "-jar", jar, *how], cwd=work, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                errors="replace", timeout=1800, creationflags=minecraft_new.NO_WINDOW)
         except (OSError, subprocess.TimeoutExpired) as e:
             raise LoaderError(f"{name}'s installer didn't finish: {e}")
@@ -321,6 +321,7 @@ def update(server, version, report):
             there = json.loads(z.read("version.json")).get("id") if "version.json" in z.namelist() else None
         if there != have["minecraft"]:
             raise LoaderError(f"server.jar in the server's folder isn't Minecraft {have['minecraft']}, so nothing was changed.")
+    server.check_room()
     shutil.rmtree(stage, ignore_errors=True)  # what an interrupted update left
     try:
         install(loader, have["minecraft"], version, stage, report)

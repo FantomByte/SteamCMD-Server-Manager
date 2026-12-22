@@ -208,7 +208,7 @@ class CloudPage(W.QWidget):
     def run(self, title, work, done=None, background=False):
         self.out.clear()
         self.out.show()
-        self.win.run_job(title, work, self.out.appendPlainText, done=done or self.show_sent, failed=self.show_sent, background=background)
+        self.win.run_job(title, work, self.out.appendPlainText, done=done or self.show_sent, failed=self.show_sent, background=background, can_cancel=background)
 
     def save_key(self):
         path, _ = W.QFileDialog.getSaveFileName(self, "Save the recovery key", "Server backups recovery key.txt", "Text (*.txt)")

@@ -9,7 +9,7 @@ import shutil
 import tempfile
 import time
 
-from . import answers, backups, services, settings
+from . import answers, backups, cancel, services, settings
 
 LIMIT = 15 * 60  # seconds a server gets to answer. Big modpacks need several minutes to start
 UP = 3 * 60  # seconds one that can't be asked has to stay up
@@ -118,7 +118,8 @@ def test(server, was, undo, problem="", report=lambda _: None):
     if fine is None:
         return True, False, f"It's not certain that it works: {why}."
     try:
-        go_back(server, undo, report, (was or {}).get("at"))
+        with cancel.shielded():  # half of this would be worse than either version
+            go_back(server, undo, report, (was or {}).get("at"))
     except StaysOff as e:
         return False, True, f"With the new version, {why}. {e}"
     except Exception as e:

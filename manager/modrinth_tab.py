@@ -221,7 +221,7 @@ class ModrinthTab(W.QWidget):
         def whole(report):
             self.server.while_stopped(lambda: work(report), report)
             self.look()
-        self.win.run_job(title, whole, self.out.appendPlainText, done=self.refresh)
+        self.win.run_job(title, whole, self.out.appendPlainText, done=self.refresh, can_cancel=True)
 
     def restarts(self):
         return f"\n\n{self.page.who_is_on()} The server starts again when it's done." if self.running() else ""

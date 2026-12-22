@@ -210,7 +210,7 @@ class ModpackTab(W.QWidget):
 
     def run(self, title, work):
         self.out.clear()
-        self.win.run_job(title, work, self.show_line, done=self.refresh)
+        self.win.run_job(title, work, self.show_line, done=self.refresh, can_cancel=True)
 
     def show_line(self, line):
         """A line that starts with \\r replaces the one before."""

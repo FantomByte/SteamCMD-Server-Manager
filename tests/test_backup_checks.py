@@ -81,12 +81,12 @@ class Checks(Case):
         other = os.path.join(self.dir, "nas")
         os.makedirs(other)
         backups.save_plan({**backups.plan(), "copy_to": other})
-        real = backups.shutil.copy2
+        real = backups._copy
 
-        def copy(source, to, **more):
-            real(source, to, **more)
+        def copy(source, to):
+            real(source, to)
             damage(to)
-        with mock.patch.object(backups.shutil, "copy2", copy), self.assertRaisesRegex(backups.BackupError, "was made, but"):
+        with mock.patch.object(backups, "_copy", copy), self.assertRaisesRegex(backups.BackupError, "was made, but"):
             backups.make(self.server, "by hand")
         self.assertEqual(os.listdir(os.path.join(other, "valheim")), [])
         self.assertEqual(len(backups.backups(self.server)), 1)
@@ -121,7 +121,7 @@ class Checks(Case):
             self.assertEqual(did, ["save-off", "save-on"])  # also when it fails
 
     def test_nothing_readable_is_no_backup(self):
-        with mock.patch.object(backups.shutil, "copyfile", side_effect=PermissionError("locked")), \
+        with mock.patch.object(backups, "_pour", side_effect=PermissionError("locked")), \
                 self.assertRaisesRegex(backups.BackupError, "None of"):
             backups.make(self.server, "by hand")
         self.assertEqual(os.listdir(backups.folder_of(self.server)), [])
@@ -218,7 +218,7 @@ class FakeWindow(W.QWidget):
         super().__init__()
         self.servers = servers
 
-    def run_job(self, title, work, report=print, done=lambda: None, failed=lambda: None):
+    def run_job(self, title, work, report=print, done=lambda: None, failed=lambda: None, **_):
         work(report)
         done()
 

@@ -16,7 +16,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import __version__, clone, curseforge, deploy, modpack, paper
+from . import __version__, cancel, clone, curseforge, deploy, modpack, paper
 from .servers import ServerError
 
 KINDS = (("vanilla", "Vanilla"), ("paper", "Paper"), ("neoforge", "NeoForge"), ("fabric", "Fabric"), ("forge", "Forge"),
@@ -128,6 +128,7 @@ def _download(url, path, sha, algo, size, report, label):
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=60) as r, \
                 open(part, "wb") as f:
             while True:
+                cancel.check()
                 chunk = r.read(2 ** 20)
                 if not chunk:
                     break

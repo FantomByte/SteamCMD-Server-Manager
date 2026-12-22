@@ -16,7 +16,7 @@ import subprocess
 import urllib.request
 import zipfile
 
-from . import deploy, settings
+from . import cancel, deploy, settings
 from .servers import ServerError
 
 NO_WINDOW = 0x08000000
@@ -210,6 +210,7 @@ def _unpack(path, root, folder, report):
         items = [i for i in z.infolist() if not i.is_dir() and i.filename.replace("\\", "/").startswith(root)]
         total, done, shown = max(1, sum(i.file_size for i in items)), 0, -1
         for i in items:
+            cancel.check()
             target = os.path.normpath(os.path.join(folder, i.filename.replace("\\", "/")[len(root):]))
             if not target.startswith(os.path.normpath(folder) + os.sep):
                 raise PackError("The zip has files that would go outside the server's folder, so it wasn't used.")
@@ -236,7 +237,7 @@ def loader_version(folder):
 
 def _get(url, limit):
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r:
-        data = r.read(limit + 1)
+        data = cancel.read(r, limit + 1)
     if len(data) > limit:
         raise PackError("NeoForge's site sent something unexpected. Nothing was changed.")
     return data
@@ -269,7 +270,7 @@ def _install_loader(server, folder, report):
         raise PackError("Java isn't installed, or Windows can't find it. Install it under Settings, Java.")
     report(f"Installing NeoForge {version}. This takes a minute or two…")
     try:
-        r = subprocess.run([java, "-jar", jar, "--installServer", folder], cwd=folder, stdin=subprocess.DEVNULL,
+        r = cancel.run([java, "-jar", jar, "--installServer", folder], cwd=folder, stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, errors="replace", timeout=1800, creationflags=NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise PackError(f"NeoForge's installer didn't finish: {e}. Nothing was changed.")
@@ -435,6 +436,7 @@ def go_back(server, folder):
 # ---- the whole update ----
 def update(server, path, report):
     """Updates to the version in the zip. The server only stops once the new version is ready to go."""
+    server.check_room()
     new, version = prepare(server, path, report)
     try:
         def work():

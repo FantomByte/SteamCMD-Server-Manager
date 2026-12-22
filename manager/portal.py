@@ -26,7 +26,7 @@ import threading
 import time
 from xml.sax.saxutils import escape
 
-from . import alerts, auto_update, backups, care, history, memory, paths, remote, services, settings, status, steamcmd
+from . import alerts, auto_update, backups, cancel, care, history, memory, paths, remote, services, settings, status, steamcmd
 from .servers import load_games, load_servers
 
 DEFAULT = {"on": False, "port": 8770, "network": True, "from": "", "password": None, "friends": None}
@@ -150,7 +150,7 @@ class Jobs:
         def run():
             try:
                 work(lambda line: job["lines"].append(str(line)))
-            except Exception as e:
+            except (Exception, cancel.Cancelled) as e:
                 job["error"] = str(e) or type(e).__name__
             finally:
                 job["running"], job["ended"] = False, time.time()
@@ -307,7 +307,8 @@ def act(state, server_id, action, body):
             problem = backups.missing(s)
             if problem:
                 raise PortalError(problem)
-            path = backups.make(s, "by hand", report)
+            with cancel.shared(f"Backing up {s.name} from the web portal"):
+                path = backups.make(s, "by hand", report)
             report(f"Backed up to {os.path.basename(path)}.")
         state.jobs.start(s.id, "Back up", work)
         return f"Backing up {s.name}."
@@ -335,7 +336,11 @@ def act(state, server_id, action, body):
             raise PortalError(f"{s.name} is held at its build. Let it go on its Update tab in the app first.")
         if not os.path.isfile(steamcmd.find()):
             raise PortalError("SteamCMD isn't installed.")
-        state.jobs.start(s.id, "Update", lambda report: auto_update.update(s, newest, report))
+
+        def work(report):
+            with cancel.shared(f"Updating {s.name} from the web portal"):
+                auto_update.update(s, newest, report)
+        state.jobs.start(s.id, "Update", work)
         return f"Updating {s.name}. It starts again afterwards if it was running."
     if action == "command":
         text = str(body.get("text", ""))[:500]

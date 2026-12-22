@@ -12,12 +12,13 @@ import shutil
 import time
 import zipfile
 
-from . import paths, settings
+from . import cancel, paths, settings
 
 ROOT = os.path.join(paths.DATA, "world-backups")
 DEFAULT = {"keep": 10, "daily": 7, "weekly": 4, "every_hours": 0, "copy_to": "", "folder": ""}
 MANIFEST = "backup.json"
 SAVE_WAIT = 5  # seconds for a server to write its world after being asked to save
+PIECE = 2 ** 20  # bytes copied at a time, between looks whether it was cancelled
 
 
 class BackupError(Exception):
@@ -201,14 +202,30 @@ def ask_to_save(server):
     return asked
 
 
+def _pour(src, dst):
+    while piece := src.read(PIECE):
+        cancel.check()
+        dst.write(piece)
+
+
+def _copy(source, to):
+    with open(source, "rb") as src, open(to, "wb") as dst:
+        _pour(src, dst)
+    shutil.copystat(source, to)
+
+
 def _add(z, full, inside, spare):
     """Puts a whole file in the zip, or raises OSError. It's copied first: a file that can only be read in part, because the
     game has the rest locked, would otherwise leave a cut-off piece in the zip."""
     try:
-        shutil.copyfile(full, spare)  # without its attributes: a read-only copy couldn't be removed
+        with open(full, "rb") as src, open(spare, "wb") as dst:
+            _pour(src, dst)
         at = os.stat(full).st_mtime
         os.utime(spare, (at, at))
-        z.write(spare, inside)
+        about = zipfile.ZipInfo.from_file(spare, inside)
+        about.compress_type = z.compression
+        with open(spare, "rb") as src, z.open(about, "w") as dst:
+            _pour(src, dst)
     finally:
         if os.path.exists(spare):
             os.remove(spare)
@@ -220,6 +237,8 @@ def make(server, reason, report=lambda _: None, protect=None):
     problem = missing(server)
     if problem:
         raise BackupError(problem)
+    from . import room
+    room.before(server, report)
     pause = server.d.get("backup_commands") if server.process() else None
     if not pause:
         return _make(server, reason, report, protect)
@@ -239,6 +258,8 @@ def make(server, reason, report=lambda _: None, protect=None):
 
 def _make(server, reason, report, protect, copied=lambda: None):
     """copied is called once the world has been read, before the backup is checked, which can take a while."""
+    from . import room
+    cancel.check()
     if server.process() and ask_to_save(server):
         report("Asked the server to save first.")
     where = folders(server)
@@ -259,10 +280,13 @@ def _make(server, reason, report, protect, copied=lambda: None):
                             continue
                         full = os.path.join(folder, f)
                         inside = f"{n}/" + os.path.relpath(full, top).replace(os.sep, "/")
+                        cancel.check()
                         try:
                             _add(z, full, inside, tmp + ".part")
                             count += 1
-                        except (OSError, ValueError):
+                        except (OSError, ValueError) as e:
+                            if room.is_full(e):
+                                raise  # leaving the file out would only hide it
                             skipped.append(full)
             build = server.installed_build() if server.d.get("steam_app_id") else None
             z.writestr(MANIFEST, json.dumps({
@@ -275,9 +299,15 @@ def _make(server, reason, report, protect, copied=lambda: None):
         report("Checking the backup…")
         check(tmp)
         os.replace(tmp, path)
-    except Exception:
+    except BaseException as e:
         if os.path.exists(tmp):
             os.remove(tmp)
+        if isinstance(e, cancel.Cancelled):
+            raise cancel.Cancelled("The backup was cancelled. Nothing of it is left behind, and older backups are kept.")
+        if room.is_full(e):
+            drive = room.drive_of(target)
+            raise room.refuse(server, drive, f"{drive} filled up while the backup was made, so it was thrown away. Make room, or "
+                              "choose another backup folder on the Backups and restarts page.")
         raise
     if skipped:
         report(f"{len(skipped)} file(s) couldn't be read, probably because the game had them open: "
@@ -289,9 +319,10 @@ def _make(server, reason, report, protect, copied=lambda: None):
         try:
             other = folder_of(server, copy_to)
             os.makedirs(other, exist_ok=True)
+            room.check_copy(server, other, os.path.getsize(path))
             part = os.path.join(other, name + ".tmp")
             try:
-                shutil.copy2(path, part)
+                _copy(path, part)
                 check(part)
                 os.replace(part, os.path.join(other, name))
             finally:
@@ -300,7 +331,11 @@ def _make(server, reason, report, protect, copied=lambda: None):
             prune(other)
             report(f"Copied it to {other}")
         except (OSError, BackupError) as e:
-            raise BackupError(f"The backup was made, but couldn't be copied to {copy_to}: {e}")
+            problem = BackupError(f"The backup was made, but couldn't be copied to {copy_to}: {e}")
+            problem.told = getattr(e, "told", False)
+            raise problem
+        except cancel.Cancelled:
+            raise cancel.Cancelled(f"The backup was made, but copying it to {copy_to} was cancelled.")
     return path
 
 
@@ -407,7 +442,15 @@ def check(path):
     about = contents(path)
     try:
         with zipfile.ZipFile(path) as z:
-            bad = z.testzip()  # compares every file with its checksum
+            bad = None
+            for item in z.infolist():
+                try:
+                    with z.open(item) as f:
+                        while f.read(PIECE):  # compares it with its checksum at the end
+                            cancel.check()
+                except zipfile.BadZipFile:
+                    bad = item.filename
+                    break
             count = sum(not i.is_dir() and i.filename != MANIFEST for i in z.infolist())
     except Exception as e:  # zlib.error, EOFError and others, depending on where the damage is
         raise BackupError(f"The backup is damaged and can't be used: {e}")
@@ -424,6 +467,7 @@ def check_all(server, report=lambda _: None):
         found += listing(folder_of(server, plan()["copy_to"]))
     bad = []
     for n, b in enumerate(found, 1):
+        cancel.check()
         try:
             check(b["path"])
             report(f"{n} of {len(found)}: {b['path']} is fine")
@@ -454,6 +498,7 @@ def restore(server, path, report=lambda _: None):
     if not missing(server):
         report("Backing up the current worlds first, so this can be undone…")
         make(server, "before restore", report, protect=path)
+    cancel.check()  # from here on it's finished
     now = {os.path.normcase(f) for f in folders(server)}
     with zipfile.ZipFile(path) as z:
         for n, target in enumerate(about["folders"]):

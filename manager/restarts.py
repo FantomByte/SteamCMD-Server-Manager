@@ -11,7 +11,7 @@ import sys
 import time
 from xml.sax.saxutils import escape
 
-from . import alerts, auto_update, backups, paths, remote, services, settings
+from . import alerts, auto_update, backups, cancel, paths, remote, services, settings
 from .servers import load_games, load_servers
 
 DEFAULT = {"on": False, "day": None, "times": ["05:00"], "servers": [], "warn": [15, 5, 1],
@@ -139,9 +139,14 @@ def restart(server, plan, report=lambda _: None):
     def work():
         if plan["backup"] and not backups.missing(server):
             try:
-                backups.make(server, "scheduled restart", report)
+                with cancel.shared(f"Backing up {server.name} at its scheduled restart"):
+                    backups.make(server, "scheduled restart", report)
+            except cancel.Cancelled as e:
+                auto_update.record(f"{server.name}: {e} It was restarted all the same.")
             except Exception as e:
                 auto_update.record(f"{server.name}: not backed up at its restart. {e}")
+                if getattr(e, "told", False):
+                    return  # the alert about the full drive said so
                 alerts.send("failed", f"{server.name}: backup failed", f"{server.name} wasn't backed up at its scheduled "
                             f"restart. {e}")
     server.while_stopped(work, report)

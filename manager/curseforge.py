@@ -11,7 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import paths
+from . import cancel, paths
 from .configs import atomic_write
 
 API = "https://api.curseforge.com/v1/"
@@ -138,6 +138,7 @@ def download(pack, folder, report=lambda _: None):
         request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.build_opener(_SameSite).open(request, timeout=60) as r, open(part, "wb") as f:
             while True:
+                cancel.check()
                 chunk = r.read(2 ** 20)
                 if not chunk:
                     break

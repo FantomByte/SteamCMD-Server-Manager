@@ -3,7 +3,7 @@ import os
 
 from PyQt5 import QtCore, QtWidgets as W
 
-from . import backups, cloud, settings
+from . import backups, cloud, room, settings
 
 
 def size_text(size):
@@ -116,10 +116,22 @@ class BackupsTab(W.QWidget):
     def run(self, title, work):
         self.out.clear()
         self.out.show()
-        self.win.run_job(title, work, self.out.appendPlainText, done=self.refresh, failed=self.refresh)
+        self.win.run_job(title, work, self.out.appendPlainText, done=self.refresh, failed=self.refresh, can_cancel=True)
 
     def back_up(self):
-        self.run(f"Backing up {self.server.name}", lambda report: backups.make(self.server, "by hand", report))
+        """Looks whether it fits first, and asks if it leaves little room."""
+        found = []
+
+        def start():
+            tight = [r for r in found if r.low and not r.full]
+            if tight and not self.win.ask("Back up with little room left?", "\n\n".join(room.low_text(r) for r in tight) +
+                                          "\n\nWorlds can't be saved on a full drive. Older backups that aren't worth keeping are counted as "
+                                          "deleted already.", "Back up anyway"):
+                return
+            self.run(f"Backing up {self.server.name}", lambda report: backups.make(self.server, "by hand", report))
+        # Once the first job is over, because only one runs at a time.
+        self.win.run_job("Looking whether the backup fits", lambda _: found.extend(room.look(self.server)),
+                         done=lambda: QtCore.QTimer.singleShot(0, start))
 
     def check(self):
         def work(report):

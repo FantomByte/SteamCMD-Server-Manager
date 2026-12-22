@@ -93,7 +93,7 @@ class LoaderTab(W.QWidget):
 
     def run(self, title, work):
         self.out.clear()
-        self.win.run_job(title, work, self.out.appendPlainText, done=self.refresh, failed=self.refresh)
+        self.win.run_job(title, work, self.out.appendPlainText, done=self.refresh, failed=self.refresh, can_cancel=True)
 
     def update(self):
         version = self.versions.currentData()

@@ -14,7 +14,7 @@ import sys
 import time
 from xml.sax.saxutils import escape
 
-from . import alerts, builds, curseforge, modpack, mods as server_mods, paper, paths, services, settings, steamcmd, trial, vanilla
+from . import alerts, builds, cancel, curseforge, modpack, mods as server_mods, paper, paths, services, settings, steamcmd, trial, vanilla
 from .servers import ServerError, load_games, load_servers
 
 HISTORY = os.path.join(paths.DATA, "update-history.txt")
@@ -70,6 +70,7 @@ def update_pack(server, pack, report):
     restarted if it was running."""
     if not pack.url:
         raise ServerError(f"{pack.version} can only be downloaded in a browser, so update it on its Modpack tab.")
+    server.check_room()
     folder = os.path.join(server.dir, ".download")
     try:
         path = curseforge.download(pack, folder, report)
@@ -116,8 +117,9 @@ def update_mods(server, plan, report):
             server.while_stopped(lambda: server_mods.update(server, plan, report, done), report)
     except Exception as e:
         record(f"{server.name}: not all mods were updated. {e}")
-    if done:
-        record(f"{server.name}: mods updated to {', '.join(done)}")
+    finally:
+        if done:
+            record(f"{server.name}: mods updated to {', '.join(done)}")
 
 
 def mods_due(server):
@@ -208,11 +210,15 @@ def update_all(servers, newest, report):
     """Updates one after the other. One that fails doesn't stop the rest."""
     failed = []
     for s in servers:
+        cancel.check()
         report(f"---- {s.name} ----")
         try:
             update(s, newest[s.id], report)
             record(f"{s.name}: updated to build {s.installed_build()['build']}")
             update_mods(s, mods_due(s), report)
+        except cancel.Cancelled as e:
+            record(f"{s.name}: {e}")
+            raise
         except Exception as e:
             record(f"{s.name}: not updated. {e}")
             failed.append(f"{s.name}: {e}")
@@ -308,7 +314,7 @@ def _patiently(work, seconds):
         except steamcmd.Busy:
             if time.time() >= end:
                 raise
-            time.sleep(30)
+            cancel.sleep(30)
 
 
 def _allowed(server):
@@ -326,10 +332,19 @@ def _old_build(server, build):
 
 
 def run_scheduled():
-    """What the scheduled task does. There's no window, so everything goes in the history."""
+    """What the scheduled task does. There's no window, so everything goes in the history. The app can cancel it."""
     plan = schedule()
     if not plan["on"]:
         return 0
+    with cancel.shared("Scheduled update"):
+        try:
+            return _run_scheduled(plan)
+        except cancel.Cancelled:
+            record("The scheduled update was cancelled. It's tried again next time.")
+            return 0
+
+
+def _run_scheduled(plan):
     try:
         servers, errors = load_servers(load_games()[0])
         for e in errors:
@@ -394,6 +409,7 @@ def run_scheduled():
     while waiting:
         later = []
         for s in waiting:
+            cancel.check()
             try:
                 online = s.online() if plan["wait"] else 0
                 if online and time.time() < end:
@@ -406,6 +422,7 @@ def run_scheduled():
                     record(f"{s.name}: not updated, because people were still playing. It's tried again next time.")
                     continue
                 _allowed(s)
+                cancel.say(f"Scheduled update of {s.name}")
                 was, quiet = trial.before(s) if plan["test"] else None, lambda _: None
                 if s.id in packs:
                     had, new = pack_version(s), packs[s.id].version
@@ -450,11 +467,17 @@ def run_scheduled():
                 failed |= not settle(s, was, f"updated from build {before} to {s.installed_build()['build']}", lambda: _old_build(s, before),
                                      problem=problem, left="Its mods weren't put back. The ones it had are in the server's backups folder."
                                      if mods[s.id] and not problem else "")
+            except cancel.Cancelled as e:
+                record(f"{s.name}: {e}")
+                if e.stays_off:
+                    alerts.send("failed", f"{s.name} was left stopped", str(e))
+                raise
             except Exception as e:
                 failed = True
                 record(f"{s.name}: not updated. {e}")
                 alerts.send("failed", f"{s.name}: update failed", f"{s.name} wasn't updated on schedule. {e}")
         waiting = later
         if waiting:
-            time.sleep(min(RETRY, max(1, end - time.time())))
+            cancel.say("Scheduled update, waiting for people to stop playing")
+            cancel.sleep(min(RETRY, max(1, end - time.time())))
     return 1 if failed else 0

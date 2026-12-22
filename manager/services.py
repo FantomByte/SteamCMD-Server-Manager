@@ -198,7 +198,13 @@ def _wait(name, wanted, timeout):
 
 def _start(name):
     if status_of(name) != "running":
-        _run(["net", "start", name])
+        try:
+            _run(["net", "start", name])
+        except ServiceError as e:
+            if "1069" not in str(e):
+                raise
+            raise ServiceError(f"Windows couldn't sign in to the account that {name} runs as. If its password has changed, enter the new "
+                               "one: on the server's Service tab, click Change account.")
     if not _wait(name, "running", 30):
         raise ServiceError(f"{name} didn't reach the running state. NSSM pauses a service whose program "
                            "exits straight away, so check its script or program.")
@@ -235,9 +241,20 @@ def _install(op):
         for key, value in settings:
             _run([nssm, "set", name, key, value])
         _run(["sc", "config", name, "start=", op["start"]])
+        from . import accounts
+        if not accounts.is_system(op.get("account")):
+            _set_account(op)
     except ServiceError:
         _run([nssm, "remove", name, "confirm"])
         raise
+
+
+def _set_account(op):
+    from . import accounts
+    try:
+        accounts.apply(op["name"], op["account"], op.get("secret"))
+    except (accounts.AccountError, OSError) as e:
+        raise ServiceError(str(e))
 
 
 def _schedule(op):
@@ -303,6 +320,8 @@ def perform(ops):
             _run([op["nssm"], "set", name, STOP_SETTINGS[op["stop_method"]], str(int(op["seconds"]) * 1000)])
         elif kind == "install":
             _install(op)
+        elif kind == "set_account":
+            _set_account(op)
         elif kind == "schedule":
             _schedule(op)
         elif kind == "firewall":
@@ -373,6 +392,22 @@ def change(ops):
             raise ServiceError(error)
     finally:
         os.remove(result)
+
+
+def change_as(op, password):
+    """change() for one op that sets a service's account. The password is checked first."""
+    from . import accounts
+    if accounts.is_system(op["account"]):
+        return change([op])
+    try:
+        accounts.check(op["account"], password)
+        op = {**op, "secret": accounts.seal(password)}
+    except accounts.AccountError as e:
+        raise ServiceError(str(e))
+    try:
+        change([op])
+    finally:
+        accounts.forget(op["secret"])
 
 
 def elevated_entry(payload, result):

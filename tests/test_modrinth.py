@@ -1,4 +1,5 @@
 """Plugins and mods from Modrinth, on made-up servers and with made-up answers."""
+import io
 import hashlib
 import json
 import os
@@ -59,7 +60,8 @@ class Case(unittest.TestCase):
 
     def open(self, url):
         data = next(v["data"] for v in self.versions if v["files"][0]["url"] == url)
-        return mock.MagicMock(__enter__=lambda s: mock.Mock(read=lambda n: data))
+        whole = io.BytesIO(data)
+        return mock.MagicMock(__enter__=lambda s: whole)
 
     def ask(self, path, data=None):
         self.asked.append(path)

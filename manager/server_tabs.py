@@ -377,7 +377,7 @@ class BuildBox(W.QGroupBox):
                 s.backup_first(report, reason="before going back")
                 builds.roll_back(s, old, report)
             s.while_stopped(inside, report)
-        self.win.run_job(f"Taking {s.name} back to build {old['build']}", work, page.update_out.appendPlainText)
+        self.win.run_job(f"Taking {s.name} back to build {old['build']}", work, page.update_out.appendPlainText, can_cancel=True)
 
 
 # ---- sharing mods ----

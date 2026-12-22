@@ -137,7 +137,7 @@ class PaperTab(W.QWidget):
 
     def run(self, title, work):
         self.out.clear()
-        self.win.run_job(title, work, self.out.appendPlainText, done=self.check, failed=self.refresh)
+        self.win.run_job(title, work, self.out.appendPlainText, done=self.check, failed=self.refresh, can_cancel=True)
 
     def update(self):
         b = self.newest

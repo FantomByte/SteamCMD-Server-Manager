@@ -12,7 +12,7 @@ import time
 
 import psutil
 
-from . import alerts, backups, builds, other, paths, services, settings, steamcmd
+from . import alerts, backups, builds, cancel, other, paths, room, services, settings, steamcmd
 from .configs import ConfigError, ConfigFile, get_path
 from .palworld_api import PalworldApi
 from .satisfactory_api import SatisfactoryApi
@@ -496,6 +496,7 @@ class Server:
         """Stops the server if it's running, and starts it again afterwards even if the update fails. If it doesn't end up
         at the expected build, it's tried once more with a check of all files, which gets past most problems."""
         steamcmd.check_free()  # before stopping anything
+        self.check_room()
 
         def arrived():
             have = self.installed_build()
@@ -504,6 +505,9 @@ class Server:
         def work():
             self.backup_first(report)
             builds.note(self)  # so it can go back to this build
+            self.cancellable(get)
+
+        def get():
             try:
                 self.update(exe, validate, report, branch)
                 again = not arrived()
@@ -517,6 +521,57 @@ class Server:
             if not arrived():
                 raise ServerError("SteamCMD finished, but the server is still on the old build.")
         self.while_stopped(work, report)
+
+    def program_files(self):
+        """{file: (size, time)} of the server's folder, to tell whether SteamCMD has changed any. It downloads to a folder of
+        its own first."""
+        out = {}
+        for folder, dirs, files in os.walk(self.dir):
+            if os.path.normcase(folder) == os.path.normcase(self.dir):
+                dirs[:] = [d for d in dirs if d.lower() != "steamapps"]
+            for name in files:
+                path = os.path.join(folder, name)
+                try:
+                    at = os.stat(path)
+                    out[path] = at.st_size, at.st_mtime_ns
+                except OSError:
+                    pass
+        return out
+
+    def cancellable(self, work):
+        """Runs an update that can be cancelled until SteamCMD starts putting new files in place. From then on it's finished,
+        because the server would be left with a mix of two versions."""
+        if not cancel.current():
+            return work()
+        before = self.program_files()
+        try:
+            with cancel.unless(lambda: self.program_files() != before):
+                work()
+        except cancel.Cancelled:
+            if self.program_files() == before:
+                raise cancel.Cancelled(f"The update was cancelled. {self.name} still has the version it had. What was downloaded is "
+                                       "kept, so the next update carries on from there.")
+            if self._is_whole():
+                raise cancel.Cancelled(f"{self.name} was updated already when the rest was cancelled.")
+            raise cancel.Cancelled(f"The update was cancelled while SteamCMD was changing {self.name}'s files, so the server may have a "
+                                   "mix of two versions. It was left stopped. Update it again before you start it.", stays_off=True)
+
+    def _is_whole(self):
+        """Whether Steam says everything of a build is in place."""
+        try:
+            with open(self._steam_record(), encoding="utf-8", errors="replace") as f:
+                m = re.search(r'"StateFlags"\s+"(\d+)"', f.read())
+            return bool(m) and m.group(1) == "4"
+        except OSError:
+            return False
+
+    def check_room(self):
+        """Raises ServerError if the backup before an update won't fit. Called before anything is stopped or downloaded."""
+        if backups.missing(self):
+            return  # backup_first says what to do about that
+        for r in room.look(self):
+            if r.full and r.drive == room.drive_of(backups.root()):
+                raise ServerError(f"Not updated, because the worlds have to be backed up first. {room.full_text(r)}")
 
     def backup_first(self, report, reason="before update"):
         """Backs up the worlds before any update: of the game, its mods or its modpack. Not updating is better than
@@ -541,12 +596,17 @@ class Server:
 
     def while_stopped(self, work, report):
         """Stops the server if it's running, does the work, and starts it again even if that failed."""
+        cancel.check()
         was_running = bool(self.process())
         if was_running:
             report("Stopping the server…")
             self.stop()
         try:
+            cancel.check()
             work()
+        except cancel.Cancelled as e:
+            was_running = was_running and not e.stays_off
+            raise
         finally:
             if was_running and os.path.isfile(self.exe):
                 report("Starting the server…")

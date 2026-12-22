@@ -179,7 +179,7 @@ class ModsPage(W.QWidget):
         def whole(report):
             self.server.while_stopped(lambda: work(report), report)
             self.look()
-        self.win.run_job(title, whole, self.out.appendPlainText)
+        self.win.run_job(title, whole, self.out.appendPlainText, can_cancel=True)
 
     def look(self):
         """Asks the sites. Call from a worker thread."""

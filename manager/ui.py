@@ -12,8 +12,9 @@ import winreg
 
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 
-from . import (__version__, art, auto_update, backups, clone, configs, paper, paths, services, settings, sidebar, status,
+from . import (__version__, accounts, art, auto_update, backups, cancel, clone, configs, disks, paper, paths, services, settings, sidebar, status,
                steamcmd, vanilla)
+from .account_fields import AccountFields, change_account
 from .add_page import AddPage, ServerDialog, pick_nssm
 from .alerts_page import AlertsPage
 from .cloud_page import CloudPage
@@ -184,14 +185,18 @@ class Job(QtCore.QThread):
     progress = QtCore.pyqtSignal(str)
     finished_ok = QtCore.pyqtSignal()
     failed = QtCore.pyqtSignal(str)
+    cancelled = QtCore.pyqtSignal(str, bool)  # what came of it, and whether that needs attention
 
-    def __init__(self, work):
+    def __init__(self, work, title="", can_cancel=False):
         super().__init__()
-        self.work = work
+        self.work, self.token = work, cancel.Token(title) if can_cancel else None
 
     def run(self):
         try:
-            self.work(self.progress.emit)
+            with cancel.using(self.token):
+                self.work(self.progress.emit)
+        except cancel.Cancelled as e:
+            self.cancelled.emit(str(e), e.stays_off)
         except Exception as e:
             self.failed.emit(str(e) or type(e).__name__)
         else:
@@ -243,8 +248,7 @@ class NewServiceDialog(W.QDialog):
         for label, w in (("Name", self.name), ("Program or script", row), ("Run in folder", self.folder),
                          ("Arguments", self.args), ("Startup", self.start)):
             form.addRow(label, w)
-        form.addRow(W.QLabel("Runs as Local System. To use another account, change it in Windows Services.",
-                             objectName="muted"))
+        self.account = AccountFields(form)
         buttons = W.QDialogButtonBox(W.QDialogButtonBox.Ok | W.QDialogButtonBox.Cancel)
         buttons.button(W.QDialogButtonBox.Ok).setText("Create service")
         buttons.accepted.connect(self.check)
@@ -269,6 +273,8 @@ class NewServiceDialog(W.QDialog):
             problem = "That program or script doesn't exist."
         elif not os.path.isdir(self.folder.text()):
             problem = "That folder doesn't exist."
+        elif self.account.problem():
+            problem = self.account.problem()
         else:
             return self.accept()
         W.QMessageBox.warning(self, "Check the details", problem)
@@ -303,7 +309,8 @@ class ServicesPage(W.QWidget):
         self.folder_b = W.QPushButton("Open folder", clicked=lambda: open_path(self.current()["directory"]))
         self.remove_b = W.QPushButton("Remove", clicked=self.remove)
         new = W.QPushButton("New service…", clicked=self.create)
-        for b in (self.start_b, self.stop_b, self.restart_b, self.mode, self.script_b, self.folder_b, self.remove_b):
+        self.account_b = W.QPushButton("Account…", clicked=self.set_account)
+        for b in (self.start_b, self.stop_b, self.restart_b, self.mode, self.account_b, self.script_b, self.folder_b, self.remove_b):
             bar.addWidget(b)
         bar.addStretch(1)
         bar.addWidget(new)
@@ -339,7 +346,7 @@ class ServicesPage(W.QWidget):
             for r, s in enumerate(items):
                 state = status_text(s["status"])
                 cells = [s["display"], state, services.START_LABELS[s["start"]],
-                         {"LocalSystem": "Local System"}.get(s["account"], s["account"]), s["application"]]
+                         accounts.label(s["account"]), s["application"]]
                 for c, text in enumerate(cells):
                     cell = W.QTableWidgetItem(text)
                     cell.setToolTip(text)
@@ -359,6 +366,9 @@ class ServicesPage(W.QWidget):
         self.restart_b.setEnabled(free and s["status"] == "running")
         self.mode.setEnabled(free)
         self.remove_b.setEnabled(free and s["status"] == "stopped")
+        self.account_b.setEnabled(free and s["status"] == "stopped")
+        self.account_b.setToolTip("Which Windows account it runs as. Stop it first." if s and s["status"] != "stopped" else
+                                  "Which Windows account it runs as.")
         self.script_b.setEnabled(bool(s) and s["application"].lower().endswith((".bat", ".cmd")))
         self.folder_b.setEnabled(bool(s))
 
@@ -396,6 +406,10 @@ class ServicesPage(W.QWidget):
         self.win.run_job(f"Changing startup for {s['display']}",
                          lambda _: services.change([{"op": "set_start", "name": s["name"], "start": key}]))
 
+    def set_account(self):
+        s = self.current()
+        change_account(self.win, s, next((v for v in self.win.servers if v.find_service([s])), None))
+
     def edit_script(self):
         path = self.current()["application"]
         try:
@@ -412,8 +426,9 @@ class ServicesPage(W.QWidget):
         if d and d.exec_():
             op = {"op": "install", "nssm": nssm, "name": d.name.text().strip(),
                   "application": d.app.text(), "directory": d.folder.text(), "arguments": d.args.text(),
-                  "start": d.start.currentData()}
-            self.win.run_job(f"Creating {op['name']}", lambda _: services.change([op]))
+                  "start": d.start.currentData(), "account": d.account.account()}
+            password = d.account.password()
+            self.win.run_job(f"Creating {op['name']}", lambda _: services.change_as(op, password))
 
 
 class ServerPage(W.QWidget):
@@ -680,11 +695,12 @@ class ServerPage(W.QWidget):
         new = W.QFormLayout(self.svc_new)
         spec = self.server.d.get("service", {})
         new.addRow(W.QLabel("A service starts with Windows, keeps running when nobody is signed in, and restarts the "
-                            "server if it crashes. It runs as Local System.", wordWrap=True))
+                            "server if it crashes.", wordWrap=True))
         self.svc_name = W.QLineEdit(spec.get("name", self.server.name))
         self.svc_start = start_combo("auto")
         new.addRow("Service name", self.svc_name)
         new.addRow("Startup", self.svc_start)
+        self.svc_account = AccountFields(new, self.server)
         if spec.get("note"):
             new.addRow(W.QLabel(spec["note"], objectName="muted", wordWrap=True))
         self.can_create = spec.get("create", True)
@@ -704,6 +720,13 @@ class ServerPage(W.QWidget):
         form.addRow(self.wait_note)
         form.addRow("", self._left(self.wait_fix))
         form.addRow("Startup", self.svc_mode)
+        self.svc_who = W.QLabel("", textFormat=QtCore.Qt.PlainText)
+        self.svc_who_b = W.QPushButton("Change account…", clicked=self.change_account)
+        who = W.QHBoxLayout()
+        who.addWidget(self.svc_who)
+        who.addWidget(self.svc_who_b)
+        who.addStretch(1)
+        form.addRow("Runs as", who)
         form.addRow("", self._left(self.svc_remove))
         col.addWidget(self.svc_box)
         col.addStretch(1)
@@ -722,14 +745,17 @@ class ServerPage(W.QWidget):
         name = self.svc_name.text().strip()
         if not name or "/" in name or "\\" in name:
             return W.QMessageBox.warning(self, "Check the name", "Enter a service name without slashes.")
+        if self.svc_account.problem():
+            return W.QMessageBox.warning(self, "Check the account", self.svc_account.problem())
         nssm = pick_nssm(self.win)
         if not nssm:
             return
-        op = {"op": "install", "nssm": nssm, "name": name, "application": s.exe if s.modded else s.script or s.exe,
+        op = {"op": "install", "nssm": nssm, "name": name, "account": self.svc_account.account(), "application": s.exe if s.modded else s.script or s.exe,
               "directory": s.dir, "arguments": "" if s.script and not s.modded else s.command_line,
               "description": d.get("service", {}).get("description"), "start": self.svc_start.currentData(),
               "stop_timeout": None if s.console else s.stop_timeout, "stop_method": s.stop_method, "priority": "ABOVE_NORMAL_PRIORITY_CLASS"}
-        self.win.run_job(f"Creating the {name} service", lambda _: services.change([op]))
+        password = self.svc_account.password()
+        self.win.run_job(f"Creating the {name} service", lambda _: services.change_as(op, password), done=self.svc_account.clear)
 
     def fix_wait(self):
         s = self.snap["service"]
@@ -740,6 +766,9 @@ class ServerPage(W.QWidget):
     def change_start(self):
         op = {"op": "set_start", "name": self.snap["service"]["name"], "start": self.svc_mode.currentData()}
         self.win.run_job("Changing startup", lambda _: services.change([op]))
+
+    def change_account(self):
+        change_account(self.win, self.snap["service"], self.server)
 
     def fill_service(self):
         s = self.snap["service"]
@@ -766,7 +795,10 @@ class ServerPage(W.QWidget):
             if not self.svc_mode.view().isVisible() and not self.win.job:
                 self.svc_mode.setCurrentIndex(self.svc_mode.findData(s["start"]))
             self.svc_mode.setEnabled(not self.win.job)
-            self.svc_remove.setEnabled(not self.win.job and s["status"] == "stopped")
+            self.svc_who.setText(accounts.label(s["account"]))
+            for b in (self.svc_remove, self.svc_who_b):
+                b.setEnabled(not self.win.job and s["status"] == "stopped")
+            self.svc_who_b.setToolTip("" if s["status"] == "stopped" else "Stop the server first.")
 
     # ---- update ----
     def _update(self):
@@ -860,7 +892,7 @@ class ServerPage(W.QWidget):
 
         def work(report):
             s.update_and_restart(exe, validate, report, branch)
-        self.win.run_job(f"Updating {s.name}", work, self.update_out.appendPlainText)
+        self.win.run_job(f"Updating {s.name}", work, self.update_out.appendPlainText, can_cancel=True)
 
     # ---- actions ----
     def who_is_on(self):
@@ -989,7 +1021,51 @@ class ServerPage(W.QWidget):
         self.set_buttons()
 
 
+class Working(W.QWidget):
+    """What can be cancelled right now, each with a button: this window's work, and what runs in the background."""
+
+    def __init__(self, win):
+        super().__init__()
+        self.win, self.shown = win, None
+        self.row = W.QHBoxLayout(self)
+        self.row.setContentsMargins(0, 0, 6, 0)
+        self.hide()
+
+    def found(self):
+        """[(key, title, whether it was asked to stop, what asks)]"""
+        mine = [(j.token, j.token.title, j.token.event.is_set(), j.token.ask) for j in (self.win.job, self.win.download)
+                if j and j.token and j is not self.win.add_page.own]
+        return mine + [(note, title, asked, lambda n=note: cancel.ask_other(n)) for note, title, asked in cancel.others()]
+
+    def refresh(self):
+        found = self.found()
+        look = [f[:3] for f in found]
+        if look == self.shown:
+            return
+        self.shown = look
+        while self.row.count():
+            old = self.row.takeAt(0).widget()
+            old.hide()
+            old.deleteLater()
+        for _, title, asked, ask in found:
+            self.row.addWidget(W.QLabel(title, textFormat=QtCore.Qt.PlainText))
+            b = W.QPushButton("Cancelling…" if asked else "Cancel", enabled=not asked)
+            b.setToolTip("It stops at the next point where that's safe." if asked else f"Cancel: {title}")
+            b.clicked.connect(lambda _=False, a=ask: self.press(a))
+            self.row.addWidget(b)
+        self.setVisible(bool(found))
+
+    def press(self, ask):
+        try:
+            ask()
+        except OSError:
+            pass  # it has just finished
+        self.refresh()
+
+
 class Window(W.QMainWindow):
+    space_seen = QtCore.pyqtSignal(object)  # drives that are low, from another thread
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle(f"Server Manager {__version__}")
@@ -1071,6 +1147,15 @@ class Window(W.QMainWindow):
         self.show_page(self.pages[first[0]] if first else self.add_page)
         self.art = art.Loader()
         self.art.ready.connect(self.new_art)
+        self.working = Working(self)
+        self.low_space = W.QLabel(objectName="warning")
+        self.low_space.setToolTip("Backups, updates and saving worlds fail when a drive is full. The limit is set under Settings, Alerts.")
+        self.low_space.hide()
+        self.statusBar().addPermanentWidget(self.low_space)
+        self.statusBar().addPermanentWidget(self.working)
+        self.looking_at_space = False
+        self.space_seen.connect(self.show_space)
+        self.space_timer = QtCore.QTimer(self, interval=disks.EVERY * 1000, timeout=self.check_space)
         self.poller = Poller(self.servers)
         self.poller.ready.connect(self.refresh)
         self.poller.start()
@@ -1308,30 +1393,42 @@ class Window(W.QMainWindow):
             op = {"op": "remove", "name": s["name"], "nssm": s["nssm"]}
             self.run_job(f"Removing {s['display']}", lambda _: services.change([op]))
 
-    def run_job(self, title, work, report=None, done=None, background=False, failed=None):
-        """Runs one thing at a time. A long download goes in the background, so servers can still be used."""
+    def run_job(self, title, work, report=None, done=None, background=False, failed=None, can_cancel=False):
+        """Runs one thing at a time. A long download goes in the background, so servers can still be used. With can_cancel,
+        there's a Cancel button at the bottom of the window meanwhile."""
         slot = "download" if background else "job"
         if getattr(self, slot):
             return
-        job = Job(work)
+        job = Job(work, title, can_cancel)
         setattr(self, slot, job)
         self.statusBar().showMessage(title + "…")
         if report:
             job.progress.connect(report)
 
-        def end(message, error=None):
+        def end(message, error=None, cancelled=None):
             job.wait()
             setattr(self, slot, None)
             self.statusBar().showMessage(message, 8000)
-            if done and not error:
+            if done and not error and cancelled is None:
                 done()
             self.redraw()
+            self.check_space()
             self.poller.wake.release()
+            if cancelled is not None:
+                text, serious = cancelled
+                if report:
+                    report(text)
+                if serious:
+                    W.QMessageBox.warning(self, title, text)
+                if failed or done:
+                    (failed or done)()
             if error:
                 W.QMessageBox.warning(self, title, error)
                 if failed:
                     failed()
-        job.finished_ok.connect(lambda: end(f"{title}: done"))
+        job.finished_ok.connect(lambda: end(f"{title}: it was too late to cancel, so it's done" if job.token and job.token.event.is_set()
+                                            else f"{title}: done"))
+        job.cancelled.connect(lambda text, serious: end(f"{title}: cancelled", cancelled=(text, serious)))
         job.failed.connect(lambda e: end(f"{title}: didn't finish", e))
         job.start()
         self.redraw()
@@ -1367,6 +1464,29 @@ class Window(W.QMainWindow):
         self.java_page.refresh()
         self.add_page.refresh()
         self.fill_tray()
+        self.working.refresh()
+
+    def check_space(self):
+        """Looks for drives that are nearly full, now and then and after everything that's done."""
+        if self.looking_at_space:
+            return
+        self.looking_at_space, servers = True, list(self.servers)
+
+        def work():
+            try:
+                found = disks.low(servers)
+            except Exception:
+                found = []
+            try:
+                self.space_seen.emit(found)
+            except RuntimeError:
+                pass  # the window was closed meanwhile
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_space(self, found):
+        self.looking_at_space = False
+        self.low_space.setText("Low on space: " + ", ".join(f"{d} {disks.gb(left)} free" for d, left in found))
+        self.low_space.setVisible(bool(found))
 
     def unsaved(self):
         return any(f.changes() for p in self.pages.values() for f in p.forms + [p.api_page] if f) or any(
@@ -1389,7 +1509,9 @@ class Window(W.QMainWindow):
                                            "quit.", W.QSystemTrayIcon.Information, 4000)
             return
         if self.job or self.download:
-            W.QMessageBox.information(self, "Still working", "Wait for the current step to finish, then close.")
+            can = any(j and j.token for j in (self.job, self.download))
+            W.QMessageBox.information(self, "Still working", "Wait for the current step to finish, or cancel it at the bottom of the "
+                                      "window, then close." if can else "Wait for the current step to finish, then close.")
             return event.ignore()
         if self.unsaved() and not self.ask("Close without saving?", "Your unsaved settings will be lost.", "Close"):
             return event.ignore()
@@ -1469,6 +1591,8 @@ def run():
     threading.Thread(target=status.keep_current, daemon=True).start()
     window.update_button.begin()
     window.updates_page.begin()
+    window.space_timer.start()
+    window.check_space()
     return app.exec_()
 
 

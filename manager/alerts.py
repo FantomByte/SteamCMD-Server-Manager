@@ -24,7 +24,7 @@ EVENTS = [("crash", "A server stops without being stopped from this app"),
           ("care", "A server is restarted automatically, over memory or because it hangs"),
           ("idle", "A server is stopped because nobody plays, or a friend starts one"),
           ("news", "Java or a mod loader has an update, which you install yourself"),
-          ("disk", "A drive with servers or backups is getting full")]
+          ("disk", "A drive with servers or backups is getting full, or has no room for a backup")]
 DEFAULT = {"on": False, "kind": "discord", "url": "", "events": ["crash", "loop", "back", "failed", "care", "news", "disk"], "disk_gb": 20,
            "known": [key for key, _ in EVENTS]}
 URGENT = {"crash", "loop", "failed", "care", "disk"}

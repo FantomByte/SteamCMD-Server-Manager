@@ -345,15 +345,14 @@ class Incomplete(Case):
             return f.read()
 
     def make(self):
-        real = backups.shutil.copyfile
+        real = backups._pour
 
-        def copy(source, target, **more):
-            if source.endswith("b.db"):
-                with open(target, "w") as f:
-                    f.write("old b")  # it got this far
+        def pour(source, target):
+            if source.name.endswith("b.db"):
+                target.write(b"old b")  # it got this far
                 raise PermissionError("locked")
-            return real(source, target, **more)
-        with mock.patch.object(backups.shutil, "copyfile", copy):
+            return real(source, target)
+        with mock.patch.object(backups, "_pour", pour):
             return backups.make(self.server, "by hand")
 
     def test_no_cut_off_files(self):

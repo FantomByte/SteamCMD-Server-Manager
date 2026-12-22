@@ -16,7 +16,7 @@ import shutil
 import urllib.parse
 import zipfile
 
-from . import modpack, modtools, paper, updates
+from . import cancel, modpack, modtools, paper, updates
 from .modtools import Error
 
 API = "https://api.modrinth.com/v2"
@@ -212,7 +212,7 @@ def _download(version, report):
     report(f"Downloading {f['filename']}…")
     try:
         with updates._open(f["url"]) as r:
-            data = r.read(modtools.LIMIT + 1)
+            data = cancel.read(r, modtools.LIMIT + 1)
     except OSError as e:
         raise Error(f"The download didn't finish: {getattr(e, 'reason', None) or e}")
     if hashlib.sha512(data).hexdigest() != f["hashes"]["sha512"]:

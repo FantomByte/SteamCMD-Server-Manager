@@ -86,6 +86,7 @@ def update(server, version, url, report):
         raise VanillaError(f"It's already on {version}.")
     d = minecraft_new.vanilla_download(url)
     java = paper.java_for(server, have["jar"], d["java"], f"Minecraft {version}", VanillaError)
+    server.check_room()
     name = f"minecraft_server.{version}.jar"
     new = os.path.join(server.dir, name)
     if not (os.path.isfile(new) and _sha1(new) == d["sha1"]):
